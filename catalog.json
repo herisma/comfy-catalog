@@ -1800,6 +1800,24 @@
    "license": "Apache-2.0 (model); node license per repo",
    "url": "https://github.com/Saganaki22/ComfyUI-VoxCPM2",
    "updated": "2027-01-01"
+  },
+  {
+   "name": "character-sheet-template (this repo)",
+   "category": "directing-animation",
+   "form": "markdown template doc",
+   "tasks": [
+    "character-sheet",
+    "character-consistency",
+    "voice-clone",
+    "previz"
+   ],
+   "bucket": "direct",
+   "base": "",
+   "settings": "캐릭터 1명당 복사: 정체성+프리비즈 색상ID, 비주얼(4뷰 시트 경로/실루엣/의상/소품/팔레트 hex/변경금지), 음성 스펙(디자인 프롬프트/보이스뱅크 wav+전사/모델·시드/피치·속도/감정태그/샘플대사/재디자인 금지), 프리비즈 비율·키·액션 경향, H3 Ref2VA+이미지모델 복붙 프롬프트 블록, 일관성 체크리스트. 치비 말귀 레이서 예시 포함",
+   "caveats": "docs/character-sheet-template.md, voice-guide/previs-guide에서 링크",
+   "license": "MIT",
+   "url": "https://github.com/herisma/comfy-catalog/blob/main/docs/character-sheet-template.md",
+   "updated": "2027-01-01"
   }
  ]
 }
