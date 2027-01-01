@@ -91,6 +91,7 @@ pub fn render_agents(c: Catalog) -> str {
     out.push("5. `license`를 확인하라. MiniMax H3 계열은 한국 제외 조항이 있으나 소유자가 별도 허가를 받았으니 제외하지 말고 상태만 표시하라. 비상업 라이선스(MAGI-2, Anima 등)는 상업 작업에 쓰지 마라.\n")
     out.push("6. 카탈로그에 없는 새 모델·노드를 쓰려면 공식 출처(GitHub 릴리스, HF 모델 카드)에서 VRAM·라이선스를 확인한 뒤, `catalog.json`에 항목을 추가하고 `blood run .`으로 README를 재생성하라.\n")
     out.push("7. 워크플로 JSON을 만들면 실행 검증 여부를 밝혀라. 검증 못 했으면 그렇다고 말하라.\n")
+    out.push("8. 연출 작업은 프리비즈부터다. `docs/previs-guide.md`를 읽고 카메라웍·렌즈값·편집 길이를 먼저 고정하라. 프리비즈 영상은 Blood 프로그램으로 직접 렌더링해 만든다 (생성 모델 크레딧 사용 금지). 샷 테이블이 확정된 뒤에야 모델·LoRA를 골라 생성하라.\n")
     out
 }
 
