@@ -3,8 +3,10 @@
 // Build + encode:
 //   blood build -o previs && ./previs | ffmpeg -y -f rawvideo -pix_fmt rgb24 \
 //       -s 960x540 -r 24 -i - -c:v libx264 -pix_fmt yuv420p -crf 23 previs.mp4
-// Modes: ./previs [color|depth] [frame_count] [start_frame]
-//        ./previs frames   -> frames/shotN_{first,last}_{color,depth}.ppm
+// Modes: ./previs [color|depth|pose] [frame_count] [start_frame]
+//        ./previs frames   -> frames/shotN_{first,last}_{color,depth,pose}.ppm
+// Pose pass = joint skeleton (dots/lines) on black, NO overlay, for
+//             H3 Fun ControlNet pose control. Pair with depth pass.
 // Color pass = grey set + saturated color-ID characters/props + slate overlay.
 // Depth pass = grayscale from z-buffer, near bright / far dark, NO overlay,
 //              for H3 Fun ControlNet. Fixed range DEPTH_NEAR..DEPTH_FAR meters.
@@ -34,11 +36,20 @@ pub fn col(r: u8, g: u8, b: u8) -> Col { Col { r, g, b } }
 // lens_mm       : 16 gag wide / 24 wide / 35 daily / 50 natural / 85 close
 // cam_start/end : camera position keyframes (smoothstep between)
 // look_start/end: look-at target keyframes; offset from subject = rule of thirds
-// subject/subject_end: feet position keyframes (walk path); subject_color:
-//   saturated color ID (model reads color = identity; set stays grey)
-// facing_deg    : 0 = facing +Z (camera side), 90 = facing +X
-// pose_start/end: 0 stand / 1 walk / 2 raise right arm / 3 both arms fwd / 4 crouch
+// subject/subject_end: root (feet) position keyframes; action adds height
+//   (jump arc) and forward lunge on top. subject_color: saturated color ID
+//   (model reads color = identity; set stays grey)
+// facing_start/end: 0 = facing +Z (camera side), 90 = facing +X; interpolated
+//   (use for turns). action: pose-library timeline, see ACTION CODES below
+// chibi         : 1 = big-head short-body proportions matching final anime
+//   characters (previs proportions MUST match the final character or the
+//   generated silhouette drifts); 0 = normal proportions
 // caption       : slate text, UPPERCASE A-Z 0-9 and : / . - + ( ) only
+//
+// ACTION CODES (anticipation / overshoot / easing built in):
+//   0 idle stand      1 walk cycle     2 run cycle      3 jump (crouch-air-land)
+//   4 punch           5 kick           6 fall / trip    7 point
+//   8 arms crossed    9 turn (hop)    10 reaction recoil
 pub struct Shot {
     duration_secs: f64,
     lens_mm: f64,
@@ -49,49 +60,54 @@ pub struct Shot {
     subject: V3,
     subject_end: V3,
     subject_color: Col,
-    facing_deg: f64,
-    pose_start: u64,
-    pose_end: u64,
+    facing_start: f64,
+    facing_end: f64,
+    action: u64,
+    chibi: u64,
     caption: str,
 }
 
 pub fn shot_table() -> Vec<Shot> {
     [
-        // 1) 24mm wide establishing, dolly-in. Subject right of center.
+        // 1) 24mm wide, chibi subject RUNS in from left toward blue partner.
         Shot {
             duration_secs: 3.0, lens_mm: 24.0,
-            cam_start: v3(-7.0, 3.2, 13.0), cam_end: v3(-4.5, 2.6, 8.5),
-            look_start: v3(1.6, 1.2, 0.0), look_end: v3(1.2, 1.2, 0.0),
-            subject: v3(-1.6, 0.0, -1.0), subject_end: v3(0.0, 0.0, 0.0),
-            subject_color: col(235, 40, 30), facing_deg: 25.0, pose_start: 1, pose_end: 1,
-            caption: "WIDE ESTABLISHING - DOLLY IN",
+            cam_start: v3(-5.5, 2.0, 8.5), cam_end: v3(-2.8, 1.7, 6.0),
+            look_start: v3(0.8, 0.8, 0.0), look_end: v3(0.9, 0.8, 0.0),
+            subject: v3(-3.8, 0.0, 0.8), subject_end: v3(0.2, 0.0, 0.6),
+            subject_color: col(235, 40, 30),
+            facing_start: 78.0, facing_end: 65.0, action: 2, chibi: 1,
+            caption: "RUN IN - WIDE DOLLY",
         },
-        // 2) 50mm over-the-shoulder-ish static. Foreground pillar = depth.
+        // 2) 50mm jump punch: crouch anticipation, air punch, land.
         Shot {
             duration_secs: 2.5, lens_mm: 50.0,
-            cam_start: v3(2.6, 1.7, 5.2), cam_end: v3(2.6, 1.7, 5.2),
-            look_start: v3(-0.7, 1.3, 0.0), look_end: v3(-0.7, 1.3, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
-            subject_color: col(235, 40, 30), facing_deg: 10.0, pose_start: 0, pose_end: 2,
-            caption: "OTS STATIC - DIALOGUE",
+            cam_start: v3(2.4, 1.6, 7.6), cam_end: v3(2.1, 1.55, 6.8),
+            look_start: v3(0.2, 1.18, 0.3), look_end: v3(0.3, 1.22, 0.3),
+            subject: v3(0.2, 0.0, 0.3), subject_end: v3(0.7, 0.0, 0.5),
+            subject_color: col(235, 40, 30),
+            facing_start: 55.0, facing_end: 55.0, action: 3, chibi: 1,
+            caption: "JUMP PUNCH - 50MM",
         },
-        // 3) 85mm close dolly, background compression.
+        // 3) 85mm reaction close: recoil, arms up, step back.
         Shot {
             duration_secs: 2.5, lens_mm: 85.0,
-            cam_start: v3(-2.2, 1.6, 6.5), cam_end: v3(-1.6, 1.55, 4.6),
-            look_start: v3(0.45, 1.45, 0.0), look_end: v3(0.35, 1.45, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
-            subject_color: col(235, 40, 30), facing_deg: -15.0, pose_start: 3, pose_end: 0,
-            caption: "CLOSE - SLOW DOLLY",
+            cam_start: v3(-2.7, 1.35, 6.4), cam_end: v3(-2.3, 1.3, 5.4),
+            look_start: v3(0.75, 0.9, 0.3), look_end: v3(0.65, 0.9, 0.3),
+            subject: v3(0.7, 0.0, 0.5), subject_end: v3(0.45, 0.0, 0.2),
+            subject_color: col(235, 40, 30),
+            facing_start: -20.0, facing_end: -20.0, action: 10, chibi: 1,
+            caption: "REACTION CLOSE - 85MM",
         },
-        // 4) 16mm gag wide, low angle, subject small in distorted space.
+        // 4) 16mm gag wide low angle: trip and sprawl, blue partner watches.
         Shot {
             duration_secs: 2.0, lens_mm: 16.0,
-            cam_start: v3(3.5, 0.7, 4.5), cam_end: v3(3.0, 0.9, 3.6),
-            look_start: v3(-1.4, 1.1, 0.0), look_end: v3(-1.2, 1.1, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
-            subject_color: col(235, 40, 30), facing_deg: 0.0, pose_start: 4, pose_end: 2,
-            caption: "GAG WIDE - LOW ANGLE",
+            cam_start: v3(3.6, 0.55, 4.6), cam_end: v3(3.1, 0.7, 3.8),
+            look_start: v3(-0.9, 0.6, 0.0), look_end: v3(-0.8, 0.5, 0.0),
+            subject: v3(0.45, 0.0, 0.2), subject_end: v3(-0.5, 0.0, 0.6),
+            subject_color: col(235, 40, 30),
+            facing_start: -55.0, facing_end: -70.0, action: 6, chibi: 1,
+            caption: "GAG FALL - 16MM LOW",
         },
     ]
 }
@@ -334,60 +350,383 @@ pub fn local_pt(feet: V3, off: V3, yaw_deg: f64) -> V3 {
        feet.y + off.y,
        feet.z - off.x * std.f64.sin(yaw) + off.z * std.f64.cos(yaw))
 }
-// Limb segment hanging from a pivot, pitched forward by pitch_deg (negative = raise fwd/up).
-pub fn limb(mut r: Renderer, feet: V3, pivot: V3, len: f64, thick: f64,
-            c: Col, yaw_deg: f64, pitch_deg: f64) {
-    let pit = pitch_deg * PI / 180.0
-    let off = v3(pivot.x, pivot.y - len / 2.0 * std.f64.cos(pit),
-                 pivot.z - len / 2.0 * std.f64.sin(pit))
-    box_rot(mut r, local_pt(feet, off, yaw_deg), v3(thick, len, thick + 0.04),
-            c, yaw_deg, pitch_deg)
-}
+// ---------------- articulated character ----------------
+// Tapered limb segments with elbow/knee joints and hand/foot blocks.
+// Segments stay THICK (upper arm ~0.13m): thin cylinders get misread as
+// props/weapons by video models. Articulation, not thinness, sells action.
+// Joint angles in degrees, pitch convention: 0 = hanging down,
+// -90 = forward horizontal, -180 = straight up, + = swung back.
+// elbow/knee are bend amounts added on top of the parent segment.
 @derive(Copy)
-pub struct Pose { arm_l: f64, arm_r: f64, leg_amp: f64, crouch: f64 }
-pub fn pose_of(code: u64) -> Pose {
-    if code == 1 { Pose { arm_l: 0.0, arm_r: 0.0, leg_amp: 34.0, crouch: 0.0 } }
-    else if code == 2 { Pose { arm_l: 0.0, arm_r: -160.0, leg_amp: 0.0, crouch: 0.0 } }
-    else if code == 3 { Pose { arm_l: -90.0, arm_r: -90.0, leg_amp: 0.0, crouch: 0.0 } }
-    else if code == 4 { Pose { arm_l: -40.0, arm_r: -40.0, leg_amp: 0.0, crouch: 0.38 } }
-    else { Pose { arm_l: 0.0, arm_r: 0.0, leg_amp: 0.0, crouch: 0.0 } }
+pub struct Pose {
+    sh_l: f64, sh_r: f64,      // shoulder pitch
+    el_l: f64, el_r: f64,      // elbow bend (forearm rotates forward/up)
+    sp_l: f64, sp_r: f64,      // arm spread (abduction, + = away from body)
+    hip_l: f64, hip_r: f64,    // thigh pitch
+    knee_l: f64, knee_r: f64,  // knee bend (shin rotates backward)
+    lean: f64,                 // torso lean, + = forward
+    crouch: f64,               // root drop in meters (squat depth)
+    root_h: f64,               // extra root height (jump arc)
+    root_fwd: f64,             // root offset along facing (lunge / recoil)
+}
+pub fn pose_neutral() -> Pose {
+    Pose { sh_l: 4.0, sh_r: 4.0, el_l: 12.0, el_r: 12.0,
+           sp_l: 8.0, sp_r: 8.0, hip_l: 0.0, hip_r: 0.0,
+           knee_l: 4.0, knee_r: 4.0, lean: 2.0, crouch: 0.0,
+           root_h: 0.0, root_fwd: 0.0 }
 }
 pub fn pose_lerp(a: Pose, b: Pose, u: f64) -> Pose {
-    Pose { arm_l: lerpd(a.arm_l, b.arm_l, u), arm_r: lerpd(a.arm_r, b.arm_r, u),
-           leg_amp: lerpd(a.leg_amp, b.leg_amp, u),
-           crouch: lerpd(a.crouch, b.crouch, u) }
+    Pose {
+        sh_l: lerpd(a.sh_l, b.sh_l, u), sh_r: lerpd(a.sh_r, b.sh_r, u),
+        el_l: lerpd(a.el_l, b.el_l, u), el_r: lerpd(a.el_r, b.el_r, u),
+        sp_l: lerpd(a.sp_l, b.sp_l, u), sp_r: lerpd(a.sp_r, b.sp_r, u),
+        hip_l: lerpd(a.hip_l, b.hip_l, u), hip_r: lerpd(a.hip_r, b.hip_r, u),
+        knee_l: lerpd(a.knee_l, b.knee_l, u),
+        knee_r: lerpd(a.knee_r, b.knee_r, u),
+        lean: lerpd(a.lean, b.lean, u), crouch: lerpd(a.crouch, b.crouch, u),
+        root_h: lerpd(a.root_h, b.root_h, u),
+        root_fwd: lerpd(a.root_fwd, b.root_fwd, u),
+    }
 }
-// Jointed blockout character. Color ID body, shoulder BLOCKS (no thin arms:
-// thin cylinders get misread as props/weapons by video models), face panel
-// + nose wedge show facing. phase = walk cycle phase in radians.
-pub fn figure(mut r: Renderer, feet: V3, c: Col, yaw_deg: f64,
-              pose: Pose, phase: f64) {
-    let swing = std.f64.sin(phase) * pose.leg_amp
-    let drop = pose.crouch
-    // legs (darker shade of ID color)
-    limb(mut r, feet, v3(-0.12, 0.88 - drop, 0.0), 0.88 - drop * 0.5, 0.17,
-         col_scale(c, 0.5), yaw_deg, swing)
-    limb(mut r, feet, v3(0.12, 0.88 - drop, 0.0), 0.88 - drop * 0.5, 0.17,
-         col_scale(c, 0.5), yaw_deg, -swing)
-    // hips + torso
-    box_rot(mut r, local_pt(feet, v3(0.0, 0.95 - drop, 0.0), yaw_deg),
-            v3(0.42, 0.24, 0.27), col_scale(c, 0.75), yaw_deg, drop * 30.0)
-    box_rot(mut r, local_pt(feet, v3(0.0, 1.32 - drop, 0.0), yaw_deg),
-            v3(0.48, 0.56, 0.28), c, yaw_deg, drop * 40.0)
-    // shoulder blocks; walk swings them opposite the legs
-    limb(mut r, feet, v3(-0.34, 1.52 - drop, 0.0), 0.52, 0.2, c, yaw_deg,
-         pose.arm_l - swing * 0.7)
-    limb(mut r, feet, v3(0.34, 1.52 - drop, 0.0), 0.52, 0.2, c, yaw_deg,
-         pose.arm_r + swing * 0.7)
-    // head (light tint of ID color) + white face panel + nose wedge
-    let head_c = col_mix(c, col(255, 255, 255), 0.55)
-    ellipsoid(mut r, local_pt(feet, v3(0.0, 1.78 - drop, 0.0), yaw_deg),
-              v3(0.16, 0.19, 0.16), head_c, 12, 8)
-    box_rot(mut r, local_pt(feet, v3(0.0, 1.78 - drop, 0.15), yaw_deg),
-            v3(0.2, 0.22, 0.05), col(245, 245, 245), yaw_deg, 0.0)
-    box_rot(mut r, local_pt(feet, v3(0.0, 1.74 - drop, 0.22), yaw_deg),
-            v3(0.07, 0.09, 0.1), col_scale(c, 0.45), yaw_deg, 0.0)
+// Easing helpers. Anticipation = move opposite first; overshoot = pass the
+// target then settle. Linear interpolation reads robotic in previs too.
+pub fn ease_out(u: f64) -> f64 { let x = clampd(u, 0.0, 1.0); 1.0 - (1.0 - x) * (1.0 - x) * (1.0 - x) }
+pub fn ease_in(u: f64) -> f64 { let x = clampd(u, 0.0, 1.0); x * x * x }
+pub fn ease_back(u: f64) -> f64 {
+    // overshoot ~10% past 1 then settle (back-out)
+    let x = clampd(u, 0.0, 1.0)
+    let c = 1.70158
+    1.0 + (c + 1.0) * (x - 1.0) * (x - 1.0) * (x - 1.0) + c * (x - 1.0) * (x - 1.0)
 }
+pub fn seg_u(u: f64, a: f64, b: f64) -> f64 { clampd((u - a) / (b - a), 0.0, 1.0) }
+pub fn pulse(u: f64, a: f64, b: f64, c: f64) -> f64 {
+    // 0 -> 1 (a..b, ease-out) -> hold -> 0 (b..c eased) ; strike envelope
+    if u < a { 0.0 }
+    else if u < b { ease_out(seg_u(u, a, b)) }
+    else if u < c { 1.0 - smooth(seg_u(u, b, c)) }
+    else { 0.0 }
+}
+
+// Action timeline: code + normalized shot time u + local seconds -> Pose.
+// Cycles (walk/run) use local time so speed is independent of shot length.
+pub fn action_pose(code: u64, u: f64, local: f64) -> Pose {
+    let p = pose_neutral()
+    if code == 1 {
+        // walk cycle ~1.9 steps/sec
+        let ph = local * 12.0
+        let s = std.f64.sin(ph)
+        let c = std.f64.cos(ph)
+        p.hip_l = -32.0 * s; p.hip_r = 32.0 * s
+        p.knee_l = 18.0 + 26.0 * std.f64.max(0.0, -c)
+        p.knee_r = 18.0 + 26.0 * std.f64.max(0.0, c)
+        p.sh_l = 26.0 * s; p.sh_r = -26.0 * s
+        p.el_l = 22.0; p.el_r = 22.0
+        p.lean = 6.0
+        p.root_h = 0.03 * std.f64.abs(std.f64.sin(ph))
+    } else if code == 2 {
+        // run cycle: big swing, knee lift, bent-arm pump, airborne bob
+        let ph = local * 15.5
+        let s = std.f64.sin(ph)
+        let c = std.f64.cos(ph)
+        p.hip_l = -58.0 * s; p.hip_r = 58.0 * s
+        p.knee_l = 30.0 + 75.0 * std.f64.max(0.0, -c)
+        p.knee_r = 30.0 + 75.0 * std.f64.max(0.0, c)
+        p.sh_l = 48.0 * s - 10.0; p.sh_r = -48.0 * s - 10.0
+        p.el_l = 78.0; p.el_r = 78.0
+        p.sp_l = 6.0; p.sp_r = 6.0
+        p.lean = 20.0
+        p.root_h = 0.07 * std.f64.abs(std.f64.sin(ph))
+    } else if code == 3 {
+        // jump punch: crouch anticipation -> air punch -> land absorb
+        if u < 0.28 {
+            let k = smooth(seg_u(u, 0.0, 0.28))
+            p.crouch = 0.30 * k
+            p.lean = 26.0 * k
+            p.sh_l = 42.0 * k; p.sh_r = 42.0 * k
+            p.el_l = 30.0; p.el_r = 30.0
+            p.hip_l = -38.0 * k; p.hip_r = -38.0 * k
+            p.knee_l = 62.0 * k; p.knee_r = 62.0 * k
+        } else if u < 0.72 {
+            let k = seg_u(u, 0.28, 0.72)
+            p.root_h = 0.85 * std.f64.sin(PI * k)
+            p.lean = lerpd(-6.0, 14.0, k)
+            // right arm punches forward at apex, left arm back
+            let punch = pulse(k, 0.25, 0.5, 0.95)
+            p.sh_r = lerpd(-170.0, -92.0, punch)
+            p.el_r = lerpd(20.0, 4.0, punch)
+            p.sh_l = 55.0; p.el_l = 55.0; p.sp_l = 30.0
+            p.hip_l = -55.0; p.knee_l = 95.0
+            p.hip_r = 38.0; p.knee_r = 55.0
+            p.root_fwd = 0.25 * k
+        } else {
+            let k = seg_u(u, 0.72, 1.0)
+            let absorb = std.f64.sin(PI * clampd(k * 1.15, 0.0, 1.0))
+            p.crouch = 0.26 * absorb
+            p.lean = 24.0 * absorb + 4.0
+            p.sh_l = -55.0 * absorb; p.sh_r = -55.0 * absorb
+            p.el_l = 35.0; p.el_r = 35.0
+            p.hip_l = -30.0 * absorb; p.hip_r = -18.0 * absorb
+            p.knee_l = 55.0 * absorb; p.knee_r = 45.0 * absorb
+            p.root_fwd = 0.25
+        }
+    } else if code == 4 {
+        // punch: windup twist back -> fast strike w/ lunge -> recover
+        let wind = pulse(u, 0.05, 0.35, 0.45)
+        let hit = pulse(u, 0.38, 0.52, 0.92)
+        p.sh_r = lerpd(lerpd(4.0, 58.0, wind), -94.0, ease_back(hit))
+        p.el_r = lerpd(lerpd(12.0, 105.0, wind), 3.0, hit)
+        p.sh_l = lerpd(-38.0, 30.0, hit); p.el_l = 95.0
+        p.lean = lerpd(-8.0 * wind, 22.0, hit)
+        p.root_fwd = 0.38 * hit - 0.08 * wind
+        p.crouch = 0.10 * wind + 0.06 * hit
+        p.hip_l = -26.0 * hit; p.knee_l = 30.0 * hit
+        p.hip_r = 30.0 * hit; p.knee_r = 14.0
+    } else if code == 5 {
+        // kick: chamber knee up -> extend -> retract
+        let ch = pulse(u, 0.08, 0.34, 0.5)
+        let ext = pulse(u, 0.42, 0.56, 0.94)
+        p.hip_r = lerpd(lerpd(0.0, -95.0, ch), -88.0, ext)
+        p.knee_r = lerpd(lerpd(4.0, 105.0, ch), 4.0, ext)
+        p.lean = lerpd(6.0, -14.0, ext)
+        p.sh_l = lerpd(4.0, -70.0, ext); p.el_l = 40.0; p.sp_l = 38.0 * ext
+        p.sh_r = lerpd(4.0, 55.0, ext); p.el_r = 45.0; p.sp_r = 30.0 * ext
+        p.crouch = 0.08 * ch
+        p.knee_l = 16.0
+    } else if code == 6 {
+        // trip / fall: stumble lean builds, arms flail, sprawl at end
+        if u < 0.45 {
+            let k = ease_in(seg_u(u, 0.0, 0.45))
+            p.lean = 48.0 * k
+            p.sh_l = lerpd(4.0, -150.0, k); p.sh_r = lerpd(4.0, -120.0, k)
+            p.sp_l = 55.0 * k; p.sp_r = 55.0 * k
+            p.el_l = 25.0; p.el_r = 25.0
+            p.hip_l = -45.0 * k; p.knee_l = 20.0
+            p.hip_r = 35.0 * k; p.knee_r = 60.0 * k
+            p.root_fwd = 0.3 * k
+        } else {
+            let k = ease_out(seg_u(u, 0.45, 0.8))
+            let bounce = std.f64.sin(PI * seg_u(u, 0.8, 1.0)) * 0.05
+            p.lean = lerpd(48.0, 82.0, k)
+            p.crouch = 0.52 * k - bounce
+            p.sh_l = -165.0; p.sh_r = -95.0
+            p.sp_l = 70.0; p.sp_r = 45.0
+            p.el_l = 15.0; p.el_r = 30.0
+            p.hip_l = -25.0; p.knee_l = 35.0
+            p.hip_r = 42.0; p.knee_r = 80.0
+            p.root_fwd = 0.3 + 0.25 * k
+        }
+    } else if code == 7 {
+        // point: anticipation pull-back -> snap point with overshoot
+        let k = ease_back(seg_u(u, 0.25, 0.55))
+        p.sh_r = lerpd(38.0, -92.0, k)
+        p.el_r = lerpd(80.0, 2.0, clampd(k, 0.0, 1.0))
+        p.sh_l = 18.0; p.el_l = 88.0; p.sp_l = 34.0
+        p.lean = lerpd(-4.0, 9.0, clampd(k, 0.0, 1.0))
+        p.root_fwd = 0.12 * clampd(k, 0.0, 1.0)
+    } else if code == 8 {
+        // arms crossed: fold in with overshoot, lean back, chin-up smug
+        let k = ease_back(seg_u(u, 0.1, 0.55))
+        p.sh_l = lerpd(4.0, -38.0, k); p.sh_r = lerpd(4.0, -46.0, k)
+        p.el_l = lerpd(12.0, 118.0, clampd(k, 0.0, 1.0))
+        p.el_r = lerpd(12.0, 108.0, clampd(k, 0.0, 1.0))
+        p.sp_l = lerpd(8.0, -6.0, clampd(k, 0.0, 1.0))
+        p.sp_r = lerpd(8.0, -6.0, clampd(k, 0.0, 1.0))
+        p.lean = lerpd(2.0, -7.0, clampd(k, 0.0, 1.0))
+        p.hip_l = -4.0; p.hip_r = 6.0
+    } else if code == 9 {
+        // turn hop: crouch, hop while facing_start->facing_end rotates
+        let k = seg_u(u, 0.2, 0.8)
+        p.root_h = 0.32 * std.f64.sin(PI * k)
+        p.crouch = 0.18 * pulse(u, 0.0, 0.2, 0.35) +
+                   0.18 * pulse(u, 0.75, 0.88, 1.0)
+        p.sh_l = -80.0 * std.f64.sin(PI * k)
+        p.sh_r = -80.0 * std.f64.sin(PI * k)
+        p.sp_l = 65.0 * std.f64.sin(PI * k)
+        p.sp_r = 65.0 * std.f64.sin(PI * k)
+        p.el_l = 20.0; p.el_r = 20.0
+        p.hip_l = -30.0 * std.f64.sin(PI * k)
+        p.hip_r = -30.0 * std.f64.sin(PI * k)
+        p.knee_l = 55.0 * std.f64.sin(PI * k)
+        p.knee_r = 55.0 * std.f64.sin(PI * k)
+    } else if code == 10 {
+        // reaction recoil: snap back, arms up guard, settle shaking
+        let hit = ease_back(seg_u(u, 0.12, 0.4))
+        let shake = std.f64.sin(local * 40.0) * 3.0 * seg_u(u, 0.4, 0.6) *
+                    (1.0 - seg_u(u, 0.85, 1.0))
+        p.lean = lerpd(2.0, -20.0, hit) + shake * 0.4
+        p.sh_l = lerpd(4.0, -125.0, hit) + shake
+        p.sh_r = lerpd(4.0, -105.0, hit) - shake
+        p.el_l = lerpd(12.0, 55.0, clampd(hit, 0.0, 1.0))
+        p.el_r = lerpd(12.0, 70.0, clampd(hit, 0.0, 1.0))
+        p.sp_l = lerpd(8.0, 42.0, clampd(hit, 0.0, 1.0))
+        p.sp_r = lerpd(8.0, 42.0, clampd(hit, 0.0, 1.0))
+        p.root_fwd = -0.22 * clampd(hit, 0.0, 1.0)
+        p.crouch = 0.10 * clampd(hit, 0.0, 1.0)
+        p.hip_l = 18.0 * clampd(hit, 0.0, 1.0)
+        p.hip_r = -14.0 * clampd(hit, 0.0, 1.0)
+        p.knee_l = 26.0; p.knee_r = 26.0
+    } else {
+        // idle: breathing bob, slight sway
+        p.root_h = 0.012 * std.f64.sin(local * 3.2)
+        p.sh_l = 4.0 + 2.0 * std.f64.sin(local * 3.2)
+        p.sh_r = 4.0 - 2.0 * std.f64.sin(local * 3.2)
+    }
+    p
+}
+
+// Proportions. Chibi matches final anime characters (big head, short body);
+// normal for realistic staging. Widths stay thick in both.
+@derive(Copy)
+pub struct Prop {
+    leg: f64, thigh: f64, torso: f64, head_r: f64,
+    shoulder_w: f64, hip_w: f64, upper_arm: f64, fore_arm: f64,
+    arm_w: f64, leg_w: f64, torso_w: f64,
+}
+pub fn prop_of(chibi: u64) -> Prop {
+    if chibi == 1 {
+        Prop { leg: 0.42, thigh: 0.23, torso: 0.40, head_r: 0.30,
+               shoulder_w: 0.21, hip_w: 0.11, upper_arm: 0.20, fore_arm: 0.18,
+               arm_w: 0.15, leg_w: 0.19, torso_w: 0.44 }
+    } else {
+        Prop { leg: 0.88, thigh: 0.46, torso: 0.56, head_r: 0.17,
+               shoulder_w: 0.23, hip_w: 0.12, upper_arm: 0.30, fore_arm: 0.27,
+               arm_w: 0.13, leg_w: 0.17, torso_w: 0.46 }
+    }
+}
+// Direction of a limb segment: pitch (fwd swing) + spread (side), side sign.
+pub fn limb_dir(pitch_deg: f64, spread_deg: f64, side: f64) -> V3 {
+    let pit = pitch_deg * PI / 180.0
+    let spr = spread_deg * PI / 180.0
+    vnorm(v3(side * std.f64.sin(spr),
+             -std.f64.cos(pit) * std.f64.cos(spr),
+             -std.f64.sin(pit) * std.f64.cos(spr)))
+}
+// Joint positions in world space. Index map (COCO-ish):
+// 0 head, 1 neck, 2 sh_l, 3 el_l, 4 wr_l, 5 sh_r, 6 el_r, 7 wr_r,
+// 8 pelvis, 9 hip_l, 10 knee_l, 11 ank_l, 12 hip_r, 13 knee_r, 14 ank_r
+pub fn joints(root: V3, yaw_deg: f64, pose: Pose, pr: Prop) -> Vec<V3> {
+    let pelvis_y = pr.leg - pose.crouch + pose.root_h
+    let lean = pose.lean * PI / 180.0
+    let up = v3(0.0, std.f64.cos(lean), std.f64.sin(lean))
+    let pelvis = v3(0.0, pelvis_y, pose.root_fwd)
+    let neck = vadd(pelvis, vscale(up, pr.torso))
+    let head = vadd(neck, vscale(up, pr.head_r * 0.95))
+    let sh_l = vadd(neck, v3(-pr.shoulder_w, -0.03, 0.0))
+    let sh_r = vadd(neck, v3(pr.shoulder_w, -0.03, 0.0))
+    let el_l = vadd(sh_l, vscale(limb_dir(pose.sh_l, pose.sp_l, -1.0), pr.upper_arm))
+    let el_r = vadd(sh_r, vscale(limb_dir(pose.sh_r, pose.sp_r, 1.0), pr.upper_arm))
+    let wr_l = vadd(el_l, vscale(limb_dir(pose.sh_l - pose.el_l, pose.sp_l * 0.6, -1.0), pr.fore_arm))
+    let wr_r = vadd(el_r, vscale(limb_dir(pose.sh_r - pose.el_r, pose.sp_r * 0.6, 1.0), pr.fore_arm))
+    let hip_l = vadd(pelvis, v3(-pr.hip_w, -0.04, 0.0))
+    let hip_r = vadd(pelvis, v3(pr.hip_w, -0.04, 0.0))
+    let shin = pr.leg - pr.thigh
+    let knee_l = vadd(hip_l, vscale(limb_dir(pose.hip_l, 5.0, -1.0), pr.thigh))
+    let knee_r = vadd(hip_r, vscale(limb_dir(pose.hip_r, 5.0, 1.0), pr.thigh))
+    let ank_l = vadd(knee_l, vscale(limb_dir(pose.hip_l + pose.knee_l, 5.0, -1.0), shin))
+    let ank_r = vadd(knee_r, vscale(limb_dir(pose.hip_r + pose.knee_r, 5.0, 1.0), shin))
+    let local: Vec<V3> = [head, neck, sh_l, el_l, wr_l, sh_r, el_r, wr_r,
+                          pelvis, hip_l, knee_l, ank_l, hip_r, knee_r, ank_r]
+    let out: Vec<V3> = []
+    for i in 0..local.len() { out.push(local_pt(root, local[i], yaw_deg)) }
+    out
+}
+// Tapered segment between two world points (width w0 at a, w1 at b).
+pub fn seg(mut r: Renderer, a: V3, b: V3, w0: f64, w1: f64, c: Col) {
+    let d = vnorm(vsub(b, a))
+    let ref = if std.f64.abs(d.y) < 0.85 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    let side = vnorm(vcross(d, ref))
+    let upv = vcross(side, d)
+    let ca: Vec<V3> = []
+    let cb: Vec<V3> = []
+    for i in 0..4u64 {
+        let sx = if i == 0 || i == 3 { 1.0 } else { -1.0 }
+        let sy = if i < 2 { 1.0 } else { -1.0 }
+        ca.push(vadd(a, vadd(vscale(side, sx * w0 / 2.0), vscale(upv, sy * w0 / 2.0))))
+        cb.push(vadd(b, vadd(vscale(side, sx * w1 / 2.0), vscale(upv, sy * w1 / 2.0))))
+    }
+    for i in 0..4u64 {
+        let j = (i + 1) % 4
+        let shade = 0.78 + 0.11 * i.to_f64()
+        quad(mut r, ca[i], ca[j], cb[j], cb[i], col_scale(c, shade))
+    }
+    quad(mut r, cb[0], cb[1], cb[2], cb[3], col_scale(c, 0.95))
+}
+// Articulated color-ID character. Face panel + nose wedge show facing.
+pub fn figure(mut r: Renderer, root: V3, c: Col, yaw_deg: f64,
+              pose: Pose, pr: Prop) {
+    let j = joints(root, yaw_deg, pose, pr)
+    let dark = col_scale(c, 0.52)
+    // legs: thigh -> shin (tapered) + foot block pointing forward
+    seg(mut r, j[9], j[10], pr.leg_w, pr.leg_w * 0.78, dark)
+    seg(mut r, j[10], j[11], pr.leg_w * 0.78, pr.leg_w * 0.58, dark)
+    seg(mut r, j[12], j[13], pr.leg_w, pr.leg_w * 0.78, dark)
+    seg(mut r, j[13], j[14], pr.leg_w * 0.78, pr.leg_w * 0.58, dark)
+    let fwd = local_pt(v3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), yaw_deg)
+    box_rot(mut r, vadd(j[11], vscale(fwd, 0.07)), v3(0.13, 0.09, 0.26),
+            col_scale(c, 0.38), yaw_deg, 0.0)
+    box_rot(mut r, vadd(j[14], vscale(fwd, 0.07)), v3(0.13, 0.09, 0.26),
+            col_scale(c, 0.38), yaw_deg, 0.0)
+    // torso: tapered pelvis -> neck, plus shoulder bar
+    seg(mut r, j[8], j[1], pr.torso_w * 0.82, pr.torso_w, c)
+    seg(mut r, j[2], j[5], pr.arm_w * 1.25, pr.arm_w * 1.25, c)
+    // arms: upper -> forearm (tapered) + hand block
+    seg(mut r, j[2], j[3], pr.arm_w, pr.arm_w * 0.8, c)
+    seg(mut r, j[3], j[4], pr.arm_w * 0.8, pr.arm_w * 0.62, col_mix(c, col(255, 230, 210), 0.35))
+    seg(mut r, j[5], j[6], pr.arm_w, pr.arm_w * 0.8, c)
+    seg(mut r, j[6], j[7], pr.arm_w * 0.8, pr.arm_w * 0.62, col_mix(c, col(255, 230, 210), 0.35))
+    box_rot(mut r, j[4], v3(0.13, 0.15, 0.13), col_mix(c, col(255, 235, 220), 0.55), yaw_deg, 0.0)
+    box_rot(mut r, j[7], v3(0.13, 0.15, 0.13), col_mix(c, col(255, 235, 220), 0.55), yaw_deg, 0.0)
+    // head + face panel + nose wedge
+    let head_c = col_mix(c, col(255, 255, 255), 0.45)
+    ellipsoid(mut r, j[0], v3(pr.head_r, pr.head_r * 1.08, pr.head_r), head_c, 14, 10)
+    let face_c = vadd(j[0], vscale(fwd, pr.head_r * 0.92))
+    box_rot(mut r, face_c, v3(pr.head_r * 1.15, pr.head_r * 1.25, 0.05),
+            col(245, 245, 245), yaw_deg, 0.0)
+    box_rot(mut r, vadd(j[0], vscale(fwd, pr.head_r * 1.12)),
+            v3(0.08, 0.1, 0.1), col_scale(c, 0.45), yaw_deg, 0.0)
+}
+// Skeleton pass: joint dots + bone lines on black (ControlNet pose input).
+pub fn draw_skeleton(mut r: Renderer, root: V3, yaw_deg: f64,
+                     pose: Pose, pr: Prop) {
+    let j = joints(root, yaw_deg, pose, pr)
+    let bones: Vec<u64> = [0,1, 1,2, 2,3, 3,4, 1,5, 5,6, 6,7, 1,8,
+                           8,9, 9,10, 10,11, 8,12, 12,13, 13,14, 2,5, 9,12]
+    let cols: Vec<Col> = [col(255,80,80), col(255,160,60), col(255,220,60),
+                          col(120,255,80), col(60,255,160), col(60,200,255),
+                          col(90,120,255), col(200,90,255)]
+    for bi in 0..(bones.len() / 2) {
+        let a = to_view(r, j[bones[bi * 2]])
+        let b = to_view(r, j[bones[bi * 2 + 1]])
+        if a.z < 0.3 || b.z < 0.3 { continue }
+        let ax = W.to_f64() / 2.0 + r.focal * a.x / a.z
+        let ay = H.to_f64() / 2.0 - r.focal * a.y / a.z
+        let bx = W.to_f64() / 2.0 + r.focal * b.x / b.z
+        let by = H.to_f64() / 2.0 - r.focal * b.y / b.z
+        let steps = 60u64
+        for si in 0..=steps {
+            let t = si.to_f64() / steps.to_f64()
+            let x = lerpd(ax, bx, t).to_i64()
+            let y = lerpd(ay, by, t).to_i64()
+            for dy in 0..3i64 {
+                for dx in 0..3i64 {
+                    set_px2d(mut r, x + dx - 1, y + dy - 1, cols[bi % 8])
+                }
+            }
+        }
+    }
+    for ji in 0..j.len() {
+        let a = to_view(r, j[ji])
+        if a.z < 0.3 { continue }
+        let x = (W.to_f64() / 2.0 + r.focal * a.x / a.z).to_i64()
+        let y = (H.to_f64() / 2.0 - r.focal * a.y / a.z).to_i64()
+        for dy in 0..7i64 {
+            for dx in 0..7i64 {
+                set_px2d(mut r, x + dx - 3, y + dy - 3, col(255, 255, 255))
+            }
+        }
+    }
+}
+
 pub fn font_bits(ch: u8) -> str {
     match ch {
         65 => "01110100011000111111100011000110001",
@@ -508,17 +847,27 @@ pub fn railing(mut r: Renderer, x0: f64, x1: f64, z: f64) {
         col(95, 95, 99))
 }
 
-pub fn draw_scene(mut r: Renderer, shot: Shot, local: f64, u: f64) {
-    // checker ground (grey)
-    for ix in 0..20u64 {
-        for iz in 0..14u64 {
-            let x0 = -20.0 + ix.to_f64() * 2.0
-            let z0 = -16.0 + iz.to_f64() * 2.0
-            let c = if (ix + iz) % 2 == 0 { col(104, 104, 104) }
-                    else { col(88, 88, 88) }
-            quad(mut r, v3(x0, 0.0, z0), v3(x0 + 2.0, 0.0, z0),
-                 v3(x0 + 2.0, 0.0, z0 + 2.0), v3(x0, 0.0, z0 + 2.0), c)
-        }
+pub fn draw_scene(mut r: Renderer, shot: Shot, local: f64, u: f64, mode: u64) {
+    if mode == 2 {
+        // pose pass: no set at all, skeletons on black (see below)
+        let lin = clampd(local / shot.duration_secs, 0.0, 1.0)
+        let pose = action_pose(shot.action, lin, local)
+        let root = vlerp(shot.subject, shot.subject_end, lin)
+        let facing = lerpd(shot.facing_start, shot.facing_end, smooth(lin))
+        let pr = prop_of(shot.chibi)
+        draw_skeleton(mut r, v3(2.5, 0.0, 1.4), 200.0,
+                      action_pose(8, 1.0, 0.0), pr)
+        draw_skeleton(mut r, root, facing, pose, pr)
+        return
+    }
+    // plain ground (grey). NO checker pattern: models copy it literally
+    // into the final render. Faint slab joints every 4m for scale only.
+    quad(mut r, v3(-24.0, 0.0, -18.0), v3(24.0, 0.0, -18.0),
+         v3(24.0, 0.0, 16.0), v3(-24.0, 0.0, 16.0), col(97, 97, 97))
+    for ix in 0..12u64 {
+        let x = -22.0 + ix.to_f64() * 4.0
+        quad(mut r, v3(x, 0.005, -18.0), v3(x + 0.05, 0.005, -18.0),
+             v3(x + 0.05, 0.005, 16.0), v3(x, 0.005, 16.0), col(90, 90, 90))
     }
     // background buildings (grey set with windows/doors)
     building(mut r, v3(-6.0, 2.5, -9.0), v3(5.0, 5.0, 3.0), 128)
@@ -529,19 +878,23 @@ pub fn draw_scene(mut r: Renderer, shot: Shot, local: f64, u: f64) {
     box(mut r, v3(1.5, 4.6, -9.35), v3(3.2, 0.9, 0.18), col(245, 200, 20))
     // mid-ground props: grey bench, yellow key-prop crate
     box(mut r, v3(-3.2, 0.45, -2.5), v3(1.8, 0.9, 0.8), col(120, 120, 120))
-    box(mut r, v3(3.6, 0.6, -3.5), v3(1.2, 1.2, 1.2), col(245, 200, 20))
+    box(mut r, v3(5.2, 0.6, -4.2), v3(1.2, 1.2, 1.2), col(245, 200, 20))
     streetlamp(mut r, v3(-4.2, 0.0, -1.2))
     streetlamp(mut r, v3(5.6, 0.0, -4.5))
-    railing(mut r, -7.0, -2.2, 1.9)
+    railing(mut r, -7.5, -4.6, 2.2)
     // foreground occluder pillar for depth (camera side, right)
     box(mut r, v3(4.6, 2.2, 3.2), v3(0.7, 4.4, 0.7), col(66, 66, 70))
-    // second character: saturated blue ID, facing the subject
+    // subject action timeline + root motion (position lerp is linear in
+    // time so run/walk speed stays constant; camera uses smoothstep u)
+    let lin = clampd(local / shot.duration_secs, 0.0, 1.0)
+    let pose = action_pose(shot.action, lin, local)
+    let root = vlerp(shot.subject, shot.subject_end, lin)
+    let facing = lerpd(shot.facing_start, shot.facing_end, smooth(lin))
+    let pr = prop_of(shot.chibi)
+    // second character: saturated blue ID, arms crossed, facing subject
     figure(mut r, v3(2.5, 0.0, 1.4), col(30, 80, 235), 200.0,
-           pose_of(0), 0.0)
-    // subject: walks subject -> subject_end, pose keyframes interpolate
-    let pose = pose_lerp(pose_of(shot.pose_start), pose_of(shot.pose_end), u)
-    figure(mut r, vlerp(shot.subject, shot.subject_end, u),
-           shot.subject_color, shot.facing_deg, pose, local * 7.0)
+           action_pose(8, 1.0, 0.0), pr)
+    figure(mut r, root, shot.subject_color, facing, pose, pr)
 }
 
 // Inverse-depth grayscale: near bright, far dark, fixed DEPTH_NEAR..FAR.
@@ -551,11 +904,11 @@ pub fn depth_byte(z: f64) -> u8 {
             (DEPTH_FAR - DEPTH_NEAR)
     byte_of(std.f64.pow(u, 0.7) * 255.0)
 }
-// mode: 0 = color + overlay, 1 = depth (no overlay, black sky)
+// mode: 0 = color + overlay, 1 = depth, 2 = pose skeleton (both no overlay)
 pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64, mode: u64) {
     for y in 0..H.to_u64() {
         let u = y.to_f64() / H.to_f64()
-        let c = if mode == 1 { col(0, 0, 0) }
+        let c = if mode >= 1 { col(0, 0, 0) }
                 else { col_mix(col(120, 165, 205), col(235, 220, 195),
                                std.f64.pow(u, 1.5)) }
         for x in 0..W.to_u64() {
@@ -571,7 +924,7 @@ pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64, mode: u64) {
     let u = smooth(local / shot.duration_secs)
     set_camera(mut r, vlerp(shot.cam_start, shot.cam_end, u),
                vlerp(shot.look_start, shot.look_end, u), shot.lens_mm)
-    draw_scene(mut r, shot, local, u)
+    draw_scene(mut r, shot, local, u, mode)
     if mode == 1 {
         for i in 0..(W * H).to_u64() {
             let g = depth_byte(r.zb[i])
@@ -581,6 +934,7 @@ pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64, mode: u64) {
         }
         return
     }
+    if mode == 2 { return }  // pose pass: no overlay
 
     // slate bars
     for y in 0..36u64 {
@@ -634,6 +988,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs }
     let mode: u64 = 0
     let argi: u64 = 0
     if args.len() > 0 && args[0] == "depth" { mode = 1; argi = 1 }
+    else if args.len() > 0 && args[0] == "pose" { mode = 2; argi = 1 }
     else if args.len() > 0 && args[0] == "color" { argi = 1 }
     let r = Renderer {
         fb: Vec.filled((W * H * 3).to_u64(), 0u8),
@@ -654,10 +1009,14 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs }
             write_ppm(mut r, "frames/shot${i + 1}_first_color.ppm")?
             render_frame(mut r, shots, t0, 1)
             write_ppm(mut r, "frames/shot${i + 1}_first_depth.ppm")?
+            render_frame(mut r, shots, t0, 2)
+            write_ppm(mut r, "frames/shot${i + 1}_first_pose.ppm")?
             render_frame(mut r, shots, t1, 0)
             write_ppm(mut r, "frames/shot${i + 1}_last_color.ppm")?
             render_frame(mut r, shots, t1, 1)
             write_ppm(mut r, "frames/shot${i + 1}_last_depth.ppm")?
+            render_frame(mut r, shots, t1, 2)
+            write_ppm(mut r, "frames/shot${i + 1}_last_pose.ppm")?
             acc += shots[i].duration_secs
         }
         return
@@ -706,7 +1065,40 @@ test "depth mapping" {
 }
 
 test "pose interpolation" {
-    let p = pose_lerp(pose_of(0), pose_of(2), 0.5)
-    assert p.arm_r == -80.0
-    assert pose_of(1).leg_amp > 0.0
+    let a = pose_neutral()
+    let b = pose_neutral()
+    b.sh_r = -160.0
+    assert pose_lerp(a, b, 0.5).sh_r == -78.0
+}
+
+test "action timelines" {
+    // jump: anticipation crouches, apex is airborne, landing absorbs
+    assert action_pose(3, 0.2, 0.5).crouch > 0.15
+    assert action_pose(3, 0.5, 1.25).root_h > 0.6
+    assert action_pose(3, 0.85, 2.1).crouch > 0.1
+    // punch extends the right arm forward at strike, not before
+    assert action_pose(4, 0.2, 0.5).sh_r > 0.0
+    assert action_pose(4, 0.55, 1.4).sh_r < -80.0
+    // fall ends sprawled: big lean + root drop
+    let f = action_pose(6, 1.0, 2.0)
+    assert f.lean > 70.0 && f.crouch > 0.4
+    // run cycle swings legs opposite each other
+    let r1 = action_pose(2, 0.5, 0.1)
+    assert (r1.hip_l > 0.0) != (r1.hip_r > 0.0)
+    // easing: back-out overshoots, endpoints exact
+    assert std.f64.abs(ease_back(0.0)) < 0.001
+    assert std.f64.abs(ease_back(1.0) - 1.0) < 0.001
+    assert ease_back(0.7) > 1.0
+}
+
+test "chibi proportions" {
+    let ch = prop_of(1)
+    let nm = prop_of(0)
+    assert ch.head_r > nm.head_r
+    assert ch.leg + ch.torso < nm.leg + nm.torso
+    // joints: head above pelvis, wrists below shoulders at neutral
+    let j = joints(v3(0.0, 0.0, 0.0), 0.0, pose_neutral(), ch)
+    assert j.len() == 15
+    assert j[0].y > j[8].y
+    assert j[4].y < j[2].y
 }
