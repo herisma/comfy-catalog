@@ -3,7 +3,11 @@
 // Build + encode:
 //   blood build -o previs && ./previs | ffmpeg -y -f rawvideo -pix_fmt rgb24 \
 //       -s 960x540 -r 24 -i - -c:v libx264 -pix_fmt yuv420p -crf 23 previs.mp4
-// Optional args: ./previs [frame_count] [start_frame]  (stills / partial renders)
+// Modes: ./previs [color|depth] [frame_count] [start_frame]
+//        ./previs frames   -> frames/shotN_{first,last}_{color,depth}.ppm
+// Color pass = grey set + saturated color-ID characters/props + slate overlay.
+// Depth pass = grayscale from z-buffer, near bright / far dark, NO overlay,
+//              for H3 Fun ControlNet. Fixed range DEPTH_NEAR..DEPTH_FAR meters.
 //
 // Units are meters. +X right, +Y up, +Z toward camera start side.
 // Lens is full-frame mm; horizontal FOV = 2*atan(18/mm).
@@ -13,6 +17,8 @@ pub const PI: f64 = 3.141592653589793
 pub const FPS: f64 = 24.0
 pub const W: i64 = 960
 pub const H: i64 = 540
+pub const DEPTH_NEAR: f64 = 0.5
+pub const DEPTH_FAR: f64 = 30.0
 
 @derive(Copy)
 pub struct V3 { x: f64, y: f64, z: f64 }
@@ -28,7 +34,10 @@ pub fn col(r: u8, g: u8, b: u8) -> Col { Col { r, g, b } }
 // lens_mm       : 16 gag wide / 24 wide / 35 daily / 50 natural / 85 close
 // cam_start/end : camera position keyframes (smoothstep between)
 // look_start/end: look-at target keyframes; offset from subject = rule of thirds
-// subject       : subject feet position; subject_color: body color
+// subject/subject_end: feet position keyframes (walk path); subject_color:
+//   saturated color ID (model reads color = identity; set stays grey)
+// facing_deg    : 0 = facing +Z (camera side), 90 = facing +X
+// pose_start/end: 0 stand / 1 walk / 2 raise right arm / 3 both arms fwd / 4 crouch
 // caption       : slate text, UPPERCASE A-Z 0-9 and : / . - + ( ) only
 pub struct Shot {
     duration_secs: f64,
@@ -38,7 +47,11 @@ pub struct Shot {
     look_start: V3,
     look_end: V3,
     subject: V3,
+    subject_end: V3,
     subject_color: Col,
+    facing_deg: f64,
+    pose_start: u64,
+    pose_end: u64,
     caption: str,
 }
 
@@ -49,7 +62,8 @@ pub fn shot_table() -> Vec<Shot> {
             duration_secs: 3.0, lens_mm: 24.0,
             cam_start: v3(-7.0, 3.2, 13.0), cam_end: v3(-4.5, 2.6, 8.5),
             look_start: v3(1.6, 1.2, 0.0), look_end: v3(1.2, 1.2, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            subject: v3(-1.6, 0.0, -1.0), subject_end: v3(0.0, 0.0, 0.0),
+            subject_color: col(235, 40, 30), facing_deg: 25.0, pose_start: 1, pose_end: 1,
             caption: "WIDE ESTABLISHING - DOLLY IN",
         },
         // 2) 50mm over-the-shoulder-ish static. Foreground pillar = depth.
@@ -57,7 +71,8 @@ pub fn shot_table() -> Vec<Shot> {
             duration_secs: 2.5, lens_mm: 50.0,
             cam_start: v3(2.6, 1.7, 5.2), cam_end: v3(2.6, 1.7, 5.2),
             look_start: v3(-0.7, 1.3, 0.0), look_end: v3(-0.7, 1.3, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
+            subject_color: col(235, 40, 30), facing_deg: 10.0, pose_start: 0, pose_end: 2,
             caption: "OTS STATIC - DIALOGUE",
         },
         // 3) 85mm close dolly, background compression.
@@ -65,7 +80,8 @@ pub fn shot_table() -> Vec<Shot> {
             duration_secs: 2.5, lens_mm: 85.0,
             cam_start: v3(-2.2, 1.6, 6.5), cam_end: v3(-1.6, 1.55, 4.6),
             look_start: v3(0.45, 1.45, 0.0), look_end: v3(0.35, 1.45, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
+            subject_color: col(235, 40, 30), facing_deg: -15.0, pose_start: 3, pose_end: 0,
             caption: "CLOSE - SLOW DOLLY",
         },
         // 4) 16mm gag wide, low angle, subject small in distorted space.
@@ -73,7 +89,8 @@ pub fn shot_table() -> Vec<Shot> {
             duration_secs: 2.0, lens_mm: 16.0,
             cam_start: v3(3.5, 0.7, 4.5), cam_end: v3(3.0, 0.9, 3.6),
             look_start: v3(-1.4, 1.1, 0.0), look_end: v3(-1.2, 1.1, 0.0),
-            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            subject: v3(0.0, 0.0, 0.0), subject_end: v3(0.0, 0.0, 0.0),
+            subject_color: col(235, 40, 30), facing_deg: 0.0, pose_start: 4, pose_end: 2,
             caption: "GAG WIDE - LOW ANGLE",
         },
     ]
@@ -283,17 +300,93 @@ pub fn ellipsoid(mut r: Renderer, center: V3, radii: V3, c: Col, seg: u64, rings
         }
     }
 }
-// Simple blockout figure: legs, torso, head. feet = ground position.
-pub fn figure(mut r: Renderer, feet: V3, c: Col, scale: f64) {
-    box(mut r, vadd(feet, v3(-0.11 * scale, 0.4 * scale, 0.0)),
-        v3(0.16 * scale, 0.8 * scale, 0.2 * scale), col_scale(c, 0.55))
-    box(mut r, vadd(feet, v3(0.11 * scale, 0.4 * scale, 0.0)),
-        v3(0.16 * scale, 0.8 * scale, 0.2 * scale), col_scale(c, 0.55))
-    box(mut r, vadd(feet, v3(0.0, 1.12 * scale, 0.0)),
-        v3(0.46 * scale, 0.66 * scale, 0.26 * scale), c)
-    ellipsoid(mut r, vadd(feet, v3(0.0, 1.62 * scale, 0.0)),
-              v3(0.15 * scale, 0.18 * scale, 0.15 * scale),
-              col(232, 196, 168), 12, 8)
+// Box rotated by pitch (X, degrees) then yaw (Y, degrees) around its center.
+pub fn box_rot(mut r: Renderer, center: V3, size: V3, c: Col,
+               yaw_deg: f64, pitch_deg: f64) {
+    let yaw = yaw_deg * PI / 180.0
+    let pit = pitch_deg * PI / 180.0
+    let hx = size.x / 2.0
+    let hy = size.y / 2.0
+    let hz = size.z / 2.0
+    let raw: Vec<V3> = [
+        v3(-hx, -hy, -hz), v3(hx, -hy, -hz), v3(hx, -hy, hz), v3(-hx, -hy, hz),
+        v3(-hx, hy, -hz), v3(hx, hy, -hz), v3(hx, hy, hz), v3(-hx, hy, hz),
+    ]
+    let p: Vec<V3> = []
+    for i in 0..8u64 {
+        let a = raw[i]
+        let y1 = a.y * std.f64.cos(pit) - a.z * std.f64.sin(pit)
+        let z1 = a.y * std.f64.sin(pit) + a.z * std.f64.cos(pit)
+        let x2 = a.x * std.f64.cos(yaw) + z1 * std.f64.sin(yaw)
+        let z2 = -a.x * std.f64.sin(yaw) + z1 * std.f64.cos(yaw)
+        p.push(v3(center.x + x2, center.y + y1, center.z + z2))
+    }
+    quad(mut r, p[0], p[1], p[5], p[4], col_scale(c, 0.72))
+    quad(mut r, p[2], p[3], p[7], p[6], col_scale(c, 1.0))
+    quad(mut r, p[1], p[2], p[6], p[5], col_scale(c, 0.85))
+    quad(mut r, p[3], p[0], p[4], p[7], col_scale(c, 0.62))
+    quad(mut r, p[4], p[5], p[6], p[7], col_scale(c, 1.12))
+}
+// Rotate a character-local offset by yaw and add feet position.
+pub fn local_pt(feet: V3, off: V3, yaw_deg: f64) -> V3 {
+    let yaw = yaw_deg * PI / 180.0
+    v3(feet.x + off.x * std.f64.cos(yaw) + off.z * std.f64.sin(yaw),
+       feet.y + off.y,
+       feet.z - off.x * std.f64.sin(yaw) + off.z * std.f64.cos(yaw))
+}
+// Limb segment hanging from a pivot, pitched forward by pitch_deg (negative = raise fwd/up).
+pub fn limb(mut r: Renderer, feet: V3, pivot: V3, len: f64, thick: f64,
+            c: Col, yaw_deg: f64, pitch_deg: f64) {
+    let pit = pitch_deg * PI / 180.0
+    let off = v3(pivot.x, pivot.y - len / 2.0 * std.f64.cos(pit),
+                 pivot.z - len / 2.0 * std.f64.sin(pit))
+    box_rot(mut r, local_pt(feet, off, yaw_deg), v3(thick, len, thick + 0.04),
+            c, yaw_deg, pitch_deg)
+}
+@derive(Copy)
+pub struct Pose { arm_l: f64, arm_r: f64, leg_amp: f64, crouch: f64 }
+pub fn pose_of(code: u64) -> Pose {
+    if code == 1 { Pose { arm_l: 0.0, arm_r: 0.0, leg_amp: 34.0, crouch: 0.0 } }
+    else if code == 2 { Pose { arm_l: 0.0, arm_r: -160.0, leg_amp: 0.0, crouch: 0.0 } }
+    else if code == 3 { Pose { arm_l: -90.0, arm_r: -90.0, leg_amp: 0.0, crouch: 0.0 } }
+    else if code == 4 { Pose { arm_l: -40.0, arm_r: -40.0, leg_amp: 0.0, crouch: 0.38 } }
+    else { Pose { arm_l: 0.0, arm_r: 0.0, leg_amp: 0.0, crouch: 0.0 } }
+}
+pub fn pose_lerp(a: Pose, b: Pose, u: f64) -> Pose {
+    Pose { arm_l: lerpd(a.arm_l, b.arm_l, u), arm_r: lerpd(a.arm_r, b.arm_r, u),
+           leg_amp: lerpd(a.leg_amp, b.leg_amp, u),
+           crouch: lerpd(a.crouch, b.crouch, u) }
+}
+// Jointed blockout character. Color ID body, shoulder BLOCKS (no thin arms:
+// thin cylinders get misread as props/weapons by video models), face panel
+// + nose wedge show facing. phase = walk cycle phase in radians.
+pub fn figure(mut r: Renderer, feet: V3, c: Col, yaw_deg: f64,
+              pose: Pose, phase: f64) {
+    let swing = std.f64.sin(phase) * pose.leg_amp
+    let drop = pose.crouch
+    // legs (darker shade of ID color)
+    limb(mut r, feet, v3(-0.12, 0.88 - drop, 0.0), 0.88 - drop * 0.5, 0.17,
+         col_scale(c, 0.5), yaw_deg, swing)
+    limb(mut r, feet, v3(0.12, 0.88 - drop, 0.0), 0.88 - drop * 0.5, 0.17,
+         col_scale(c, 0.5), yaw_deg, -swing)
+    // hips + torso
+    box_rot(mut r, local_pt(feet, v3(0.0, 0.95 - drop, 0.0), yaw_deg),
+            v3(0.42, 0.24, 0.27), col_scale(c, 0.75), yaw_deg, drop * 30.0)
+    box_rot(mut r, local_pt(feet, v3(0.0, 1.32 - drop, 0.0), yaw_deg),
+            v3(0.48, 0.56, 0.28), c, yaw_deg, drop * 40.0)
+    // shoulder blocks; walk swings them opposite the legs
+    limb(mut r, feet, v3(-0.34, 1.52 - drop, 0.0), 0.52, 0.2, c, yaw_deg,
+         pose.arm_l - swing * 0.7)
+    limb(mut r, feet, v3(0.34, 1.52 - drop, 0.0), 0.52, 0.2, c, yaw_deg,
+         pose.arm_r + swing * 0.7)
+    // head (light tint of ID color) + white face panel + nose wedge
+    let head_c = col_mix(c, col(255, 255, 255), 0.55)
+    ellipsoid(mut r, local_pt(feet, v3(0.0, 1.78 - drop, 0.0), yaw_deg),
+              v3(0.16, 0.19, 0.16), head_c, 12, 8)
+    box_rot(mut r, local_pt(feet, v3(0.0, 1.78 - drop, 0.15), yaw_deg),
+            v3(0.2, 0.22, 0.05), col(245, 245, 245), yaw_deg, 0.0)
+    box_rot(mut r, local_pt(feet, v3(0.0, 1.74 - drop, 0.22), yaw_deg),
+            v3(0.07, 0.09, 0.1), col_scale(c, 0.45), yaw_deg, 0.0)
 }
 pub fn font_bits(ch: u8) -> str {
     match ch {
@@ -370,38 +463,101 @@ pub fn text_width(s: str, scale: i64) -> i64 { s.len().to_i64() * 6 * scale }
 pub fn pad2(n: u64) -> str { if n < 10 { "0${n}" } else { "${n}" } }
 
 // ---------------- scene ----------------
-pub fn draw_scene(mut r: Renderer, shot: Shot) {
-    // checker ground
+// Grey building with window grid + door on the +Z face. Set stays grey so
+// saturated colors read as character/prop identity only.
+pub fn building(mut r: Renderer, center: V3, size: V3, shade: u8) {
+    box(mut r, center, size, col(shade, shade, shade + 4))
+    let face_z = center.z + size.z / 2.0 + 0.02
+    let cols = std.f64.floor(size.x / 1.1).to_u64()
+    let rows = std.f64.floor(size.y / 1.4).to_u64()
+    for ix in 0..cols {
+        for iy in 0..rows {
+            let wx = center.x - size.x / 2.0 + 0.7 + ix.to_f64() * 1.1
+            let wy = center.y - size.y / 2.0 + 1.1 + iy.to_f64() * 1.4
+            if wy < center.y + size.y / 2.0 - 0.5 {
+                quad(mut r, v3(wx - 0.32, wy - 0.42, face_z),
+                     v3(wx + 0.32, wy - 0.42, face_z),
+                     v3(wx + 0.32, wy + 0.42, face_z),
+                     v3(wx - 0.32, wy + 0.42, face_z), col(52, 56, 64))
+            }
+        }
+    }
+    // door
+    let dx = center.x + size.x / 4.0
+    quad(mut r, v3(dx - 0.45, 0.0, face_z), v3(dx + 0.45, 0.0, face_z),
+         v3(dx + 0.45, 2.1, face_z), v3(dx - 0.45, 2.1, face_z),
+         col(38, 38, 42))
+}
+pub fn streetlamp(mut r: Renderer, base: V3) {
+    box(mut r, vadd(base, v3(0.0, 1.9, 0.0)), v3(0.14, 3.8, 0.14),
+        col(70, 70, 74))
+    box(mut r, vadd(base, v3(0.45, 3.85, 0.0)), v3(1.0, 0.12, 0.14),
+        col(70, 70, 74))
+    box(mut r, vadd(base, v3(0.9, 3.72, 0.0)), v3(0.34, 0.16, 0.24),
+        col(240, 235, 200))
+}
+pub fn railing(mut r: Renderer, x0: f64, x1: f64, z: f64) {
+    let n = std.f64.floor((x1 - x0) / 0.9).to_u64()
+    for i in 0..=n {
+        box(mut r, v3(x0 + i.to_f64() * 0.9, 0.5, z), v3(0.08, 1.0, 0.08),
+            col(80, 80, 84))
+    }
+    box(mut r, v3((x0 + x1) / 2.0, 1.02, z), v3(x1 - x0, 0.07, 0.07),
+        col(95, 95, 99))
+    box(mut r, v3((x0 + x1) / 2.0, 0.55, z), v3(x1 - x0, 0.06, 0.06),
+        col(95, 95, 99))
+}
+
+pub fn draw_scene(mut r: Renderer, shot: Shot, local: f64, u: f64) {
+    // checker ground (grey)
     for ix in 0..20u64 {
         for iz in 0..14u64 {
             let x0 = -20.0 + ix.to_f64() * 2.0
             let z0 = -16.0 + iz.to_f64() * 2.0
-            let c = if (ix + iz) % 2 == 0 { col(96, 104, 96) } else { col(84, 92, 84) }
+            let c = if (ix + iz) % 2 == 0 { col(104, 104, 104) }
+                    else { col(88, 88, 88) }
             quad(mut r, v3(x0, 0.0, z0), v3(x0 + 2.0, 0.0, z0),
                  v3(x0 + 2.0, 0.0, z0 + 2.0), v3(x0, 0.0, z0 + 2.0), c)
         }
     }
-    // background boxes (set / buildings)
-    box(mut r, v3(-6.0, 2.5, -9.0), v3(5.0, 5.0, 3.0), col(120, 130, 150))
-    box(mut r, v3(1.5, 3.5, -11.0), v3(6.0, 7.0, 3.0), col(140, 132, 120))
-    box(mut r, v3(8.0, 2.0, -8.0), v3(4.0, 4.0, 3.0), col(110, 140, 130))
-    box(mut r, v3(-11.0, 1.5, -5.0), v3(3.0, 3.0, 3.0), col(150, 120, 110))
-    // mid-ground props
-    box(mut r, v3(-3.2, 0.45, -2.5), v3(1.8, 0.9, 0.8), col(170, 140, 90))
-    box(mut r, v3(3.6, 0.6, -3.5), v3(1.2, 1.2, 1.2), col(90, 130, 170))
+    // background buildings (grey set with windows/doors)
+    building(mut r, v3(-6.0, 2.5, -9.0), v3(5.0, 5.0, 3.0), 128)
+    building(mut r, v3(1.5, 3.5, -11.0), v3(6.0, 7.0, 3.0), 146)
+    building(mut r, v3(8.0, 2.0, -8.0), v3(4.0, 4.0, 3.0), 116)
+    building(mut r, v3(-11.0, 1.5, -5.0), v3(3.0, 3.0, 3.0), 136)
+    // sign board on center building: saturated yellow = key prop ID
+    box(mut r, v3(1.5, 4.6, -9.35), v3(3.2, 0.9, 0.18), col(245, 200, 20))
+    // mid-ground props: grey bench, yellow key-prop crate
+    box(mut r, v3(-3.2, 0.45, -2.5), v3(1.8, 0.9, 0.8), col(120, 120, 120))
+    box(mut r, v3(3.6, 0.6, -3.5), v3(1.2, 1.2, 1.2), col(245, 200, 20))
+    streetlamp(mut r, v3(-4.2, 0.0, -1.2))
+    streetlamp(mut r, v3(5.6, 0.0, -4.5))
+    railing(mut r, -7.0, -2.2, 1.9)
     // foreground occluder pillar for depth (camera side, right)
-    box(mut r, v3(4.6, 2.2, 3.2), v3(0.7, 4.4, 0.7), col(60, 58, 66))
-    // second figure for OTS / two-shot depth
-    figure(mut r, v3(1.9, 0.0, 2.6), col(70, 100, 190), 1.0)
-    // subject
-    figure(mut r, shot.subject, shot.subject_color, 1.0)
+    box(mut r, v3(4.6, 2.2, 3.2), v3(0.7, 4.4, 0.7), col(66, 66, 70))
+    // second character: saturated blue ID, facing the subject
+    figure(mut r, v3(2.5, 0.0, 1.4), col(30, 80, 235), 200.0,
+           pose_of(0), 0.0)
+    // subject: walks subject -> subject_end, pose keyframes interpolate
+    let pose = pose_lerp(pose_of(shot.pose_start), pose_of(shot.pose_end), u)
+    figure(mut r, vlerp(shot.subject, shot.subject_end, u),
+           shot.subject_color, shot.facing_deg, pose, local * 7.0)
 }
 
-pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64) {
+// Inverse-depth grayscale: near bright, far dark, fixed DEPTH_NEAR..FAR.
+pub fn depth_byte(z: f64) -> u8 {
+    if z >= 1.0e8 { return 0 }
+    let u = (DEPTH_FAR - clampd(z, DEPTH_NEAR, DEPTH_FAR)) /
+            (DEPTH_FAR - DEPTH_NEAR)
+    byte_of(std.f64.pow(u, 0.7) * 255.0)
+}
+// mode: 0 = color + overlay, 1 = depth (no overlay, black sky)
+pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64, mode: u64) {
     for y in 0..H.to_u64() {
         let u = y.to_f64() / H.to_f64()
-        let c = col_mix(col(120, 165, 205), col(235, 220, 195),
-                        std.f64.pow(u, 1.5))
+        let c = if mode == 1 { col(0, 0, 0) }
+                else { col_mix(col(120, 165, 205), col(235, 220, 195),
+                               std.f64.pow(u, 1.5)) }
         for x in 0..W.to_u64() {
             let i = y * W.to_u64() + x
             r.fb[i * 3] = c.r
@@ -415,7 +571,16 @@ pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64) {
     let u = smooth(local / shot.duration_secs)
     set_camera(mut r, vlerp(shot.cam_start, shot.cam_end, u),
                vlerp(shot.look_start, shot.look_end, u), shot.lens_mm)
-    draw_scene(mut r, shot)
+    draw_scene(mut r, shot, local, u)
+    if mode == 1 {
+        for i in 0..(W * H).to_u64() {
+            let g = depth_byte(r.zb[i])
+            r.fb[i * 3] = g
+            r.fb[i * 3 + 1] = g
+            r.fb[i * 3 + 2] = g
+        }
+        return
+    }
 
     // slate bars
     for y in 0..36u64 {
@@ -455,13 +620,21 @@ pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64) {
               col(150, 210, 235), 2)
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Env }
+pub fn write_ppm(mut r: Renderer, path: str)
+    needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.bytes.of_str("P6\n${W} ${H}\n255\n")
+    for i in 0..r.fb.len() { bytes.push(r.fb[i]) }
+    std.sys.Fs.write(path, bytes)?
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs }
     fails { std.sys.IoError, std.Malformed, std.Overflow } {
     let shots = shot_table()
     let args = std.os.args()
-    let count: u64 = if args.len() > 0 { std.num.parse_u64(args[0])? }
-                     else { total_frames(shots) }
-    let start: u64 = if args.len() > 1 { std.num.parse_u64(args[1])? } else { 0 }
+    let mode: u64 = 0
+    let argi: u64 = 0
+    if args.len() > 0 && args[0] == "depth" { mode = 1; argi = 1 }
+    else if args.len() > 0 && args[0] == "color" { argi = 1 }
     let r = Renderer {
         fb: Vec.filled((W * H * 3).to_u64(), 0u8),
         zb: Vec.filled((W * H).to_u64(), 1.0e9),
@@ -471,8 +644,30 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env }
         cam_fwd: v3(0.0, 0.0, 1.0),
         focal: 500.0,
     }
+    if args.len() > 0 && args[0] == "frames" {
+        std.sys.Fs.make_dir_all("frames")?
+        let acc = 0.0
+        for i in 0..shots.len() {
+            let t0 = acc + 0.001
+            let t1 = acc + shots[i].duration_secs - 1.0 / FPS
+            render_frame(mut r, shots, t0, 0)
+            write_ppm(mut r, "frames/shot${i + 1}_first_color.ppm")?
+            render_frame(mut r, shots, t0, 1)
+            write_ppm(mut r, "frames/shot${i + 1}_first_depth.ppm")?
+            render_frame(mut r, shots, t1, 0)
+            write_ppm(mut r, "frames/shot${i + 1}_last_color.ppm")?
+            render_frame(mut r, shots, t1, 1)
+            write_ppm(mut r, "frames/shot${i + 1}_last_depth.ppm")?
+            acc += shots[i].duration_secs
+        }
+        return
+    }
+    let count: u64 = if args.len() > argi { std.num.parse_u64(args[argi])? }
+                     else { total_frames(shots) }
+    let start: u64 = if args.len() > argi + 1 {
+                          std.num.parse_u64(args[argi + 1])? } else { 0 }
     for f in 0..count {
-        render_frame(mut r, shots, (start + f).to_f64() / FPS)
+        render_frame(mut r, shots, (start + f).to_f64() / FPS, mode)
         std.sys.Stdio.write_out(r.fb)?
     }
 }
@@ -501,4 +696,17 @@ test "smoothstep endpoints" {
     assert smooth(0.0) == 0.0
     assert smooth(1.0) == 1.0
     assert smooth(0.5) == 0.5
+}
+
+test "depth mapping" {
+    assert depth_byte(1.0e9) == 0
+    assert depth_byte(DEPTH_NEAR) == 255
+    assert depth_byte(DEPTH_FAR) == 0
+    assert depth_byte(2.0) > depth_byte(10.0)
+}
+
+test "pose interpolation" {
+    let p = pose_lerp(pose_of(0), pose_of(2), 0.5)
+    assert p.arm_r == -80.0
+    assert pose_of(1).leg_amp > 0.0
 }

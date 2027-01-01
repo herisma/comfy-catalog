@@ -123,7 +123,7 @@ Claude/GPT 등 에이전트는 ComfyUI 작업 전에 이 파일과 `catalog.json
 - **Focal Length to FOV Chart (fovcalculator.net)** (lens/FOV reference (web)) — 바로 가능 · 설정: 초점거리별 수평/수직/대각 FOV 표(풀프레임·APS-C·MFT), FOV=2*atan(d/2f), 역방향 표 포함 · 주의: 풀프레임 36mm 폭 기준; 프리비즈 렌즈값 정할 때 변환용 · 라이선스: web reference · https://fovcalculator.net/guides/focal-length-fov-chart/
 - **Average Shot Length in Film (DFI Rentals)** (editing pace reference (web)) — 바로 가능 · 설정: ASL/중앙값/CV 구분, 시대별·장르별 샷 길이(현대 4-6초, 액션 2-3초, Fury Road 2.66초) · 주의: 평균만 보지 말고 중앙값·변동폭 같이 볼 것 · 라이선스: web article · https://www.dfirentals.com/news/average-shot-length-in-film-citizen-kane-to-today
 - **Camera Movement Prompts library (CineKoi)** (camera movement prompt library (web)) — 바로 가능 · 설정: 18종 카메라 무브 복사 프롬프트(push-in/pull-out/pan/tilt/orbit/whip pan 등), 무브 1-2개 조합 빌더 · 주의: 모델 무관 범용 문구라 H3 카메라 문장 형식에 맞춰 조정 · 라이선스: web reference · https://cinekoi.com/tools/camera-movement-prompts
-- **Blood previs template (this repo)** (Blood program template) — 바로 가능 · 설정: main.blood shot_table()만 편집: duration/lens_mm/cam keyframes/look/subject/caption. 960x540 24fps raw RGB24 -> ffmpeg. 예제 4샷 10초(24mm 돌리인/50mm OTS/85mm 클로즈/16mm 개그) · 주의: 블록아웃 전용, 표정·연기 없음. Blood 0.0.28 기준, blood guide로 문법 확인 · 라이선스: MIT · https://github.com/herisma/comfy-catalog/tree/main/previs-template
+- **Blood previs template (this repo)** (Blood program template) — 바로 가능 · 설정: 샷 테이블(길이/렌즈mm/카메라/포즈)만 편집; 컬러 패스(회색 세트+채도 색상ID 캐릭터/소품+슬레이트)와 뎁스 패스(근거리 밝음, 오버레이 없음), 샷별 첫/끝 프레임 PPM 출력. Ref2VA 레퍼런스 영상 또는 H3 Fun ControlNet Union 2.0 뎁스(강도 0.8, 스케줄 0-0.7)로 바로 연결 · 주의: 블록아웃 전용, 표정·연기 없음. Blood 0.0.28 기준, blood guide로 문법 확인 · 라이선스: MIT · https://github.com/herisma/comfy-catalog/tree/main/previs-template
 
 ## directing-animation
 
