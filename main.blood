@@ -49,7 +49,9 @@ pub fn render_readme(c: Catalog) -> str {
     out.push("## 작업별 빠른 찾기\n\n")
     let tags = ["t2v", "i2v", "ref2va", "long-video", "lipsync", "character-consistency",
         "anime", "cleanup", "depth", "motion-transfer", "upscale", "interpolation",
-        "transparent-png", "image-edit", "training", "acceleration"]
+        "transparent-png", "image-edit", "training", "acceleration",
+        "storyboard", "camera", "shot-composition", "prompting", "previz", "lighting",
+        "expression", "gag", "timing", "squash-stretch", "character-sheet"]
     for t in tags {
         let line = "- `${t}`: "
         let first = true
@@ -64,7 +66,7 @@ pub fn render_readme(c: Catalog) -> str {
 
     // 카테고리별 전체 목록
     let cats = ["video-model", "lora", "custom-node", "vfx", "image-model",
-        "upscale-interp", "training", "core"]
+        "upscale-interp", "training", "core", "directing-cinema", "directing-animation"]
     for cat in cats {
         let body = ""
         for e in c.entries {

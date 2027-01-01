@@ -798,6 +798,474 @@
       "license": "확인 필요",
       "url": "https://github.com/WASasquatch/liteca-comfyui",
       "updated": "2026-12-24"
+    },
+    {
+      "name": "h3-storyboard (phileiny/h3-storyboard-skill)",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "storyboard",
+        "camera",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "대본을 5-13초 장면·2-3초 단일 비트 숏으로 분해; 한 숏에 표정 지시 과다하면 H3가 조용히 버리므로 숏 분할; 17n+5 프레임 그리드+끝 1.2-1.7초 tail collapse 여유; 감정은 관찰 가능한 행동으로 번역; minimax-h3 스킬(문법/ComfyUI)과 병용",
+      "caveats": "번체중문 SKILL.md; 9:16 Ref2VA 로컬 ComfyUI 연재 단편 실측 기반이라 가로/실사 일반화 주의; SOURCES.md에서 verified/inferred 구분 확인",
+      "license": "MIT",
+      "url": "https://github.com/phileiny/h3-storyboard-skill",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "minimax-h3 skill (ComfyUI-Agent-Kit)",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "prompting",
+        "camera",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "로컬 오픈웨이트는 H3-Context-IR이 없으므로 refiner 출력형으로 직접 작성: integrated_multimodal_description/overall_soundscape/non_diegetic_music 3필드, [Shot N] At MM:SS.mmm 컷 시각; I2V/FL2VA 고정 첫줄; 카메라 어휘+amplitude/speed",
+      "caveats": "호스티드 API(2K 유료)와 로컬(768p) 경로 혼동 금지; quant/VRAM은 reference.md 별도 확인, RTX 4080 16GB는 양자화 필수",
+      "license": "unknown (repo 확인 필요)",
+      "url": "https://github.com/entranoweb/comfyui-agent-kit/blob/HEAD/shared/minimax-h3/SKILL.md",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "AI Cinematic Video Director Claude Skill",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "storyboard",
+        "camera",
+        "shot-composition",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "4스킬 파이프라인: 캐릭터 시트 고정→디렉터(WHO/WHERE/ACTION/CAMERA/MOOD/PACING 6요소, 5규칙)→스토리보드-투-비디오(번호 숏리스트·시작프레임·편집 타임라인)→오케스트레이터 승인 게이트",
+      "caveats": "Veo/Runway/Kling/Sora/Pika 범용이라 H3/Wan 문법으로 번역 필요; 각 SKILL.md 1000단어 미만, 상세는 references/",
+      "license": "unknown (repo 확인 필요)",
+      "url": "https://github.com/Adityaraj0421/ai-cinematic-video-director-claude-skill",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Cinematography and Previs (SaifMHAlrefay)",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "previz",
+        "camera",
+        "storyboard",
+        "shot-composition"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "숏 디자인·렌즈·카메라 무브·스토리보드·애니매틱·편집 리듬; references/storyboard-animatic.md, delivery-specs.md; 표준라이브러리 Python 계산기(--selftest, 네트워크 없음); ~/.claude/skills에 clone",
+      "caveats": "3D/Unreal 중심, 플랫폼 스펙은 2026-12 기준이라 재확인; AI 영상 생성 문법 자체는 아님",
+      "license": "MIT",
+      "url": "https://github.com/SaifMHAlrefay/cinematography-previs/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Cinematic Storyboard Skill / Storyboard Director",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "storyboard",
+        "previz",
+        "camera",
+        "shot-composition"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "9단계: 브리프→컨셉→스토리→아트디렉션→장면 리듬→숏 디자인→연속성→키프레임→비디오 디렉션; 7프로필, 25 비주얼 프리셋; 오프라인 프리뷰, 숏별 타이밍/수정",
+      "caveats": "GPL-3.0-only; 유료 생성 API 호출 없음(계획 전용); 최신 릴리스만 업데이트",
+      "license": "GPL-3.0-only",
+      "url": "https://github.com/chaoka-wooji/cinematic-storyboard-skill",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "MiniMax H3 Prompt Guide (minimaxh3.net)",
+      "category": "directing-cinema",
+      "form": "guide",
+      "tasks": [
+        "prompting",
+        "camera"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "공식 3필드 순서; 카메라=type+amplitude+speed를 자연문장으로(태그 나열 금지), 중간 amplitude/정상 속도는 생략; 예: pushes in with small amplitude at slow speed toward...; 대화 <d> 태그, 사운드스케이프/음악 분리",
+      "caveats": "비공식 정리 사이트이므로 공식 가이드와 대조; I2V 규칙 별도",
+      "license": "unknown (웹 가이드, 인용 시 출처 표기)",
+      "url": "https://minimaxh3.net/blog/minimax-h3-prompt-guide",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "AI Video Camera Movement Prompts for MiniMax H3 (Medux)",
+      "category": "directing-cinema",
+      "form": "guide",
+      "tasks": [
+        "camera",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "공식 20개 무브 어휘만 사용(동의어는 도박); [motion]+[amplitude/speed 필요시]+[도착 지점 toward/revealing/as...] 3슬롯 문장; pan≠truck, zoom≠push 구분",
+      "caveats": "Medux 서비스 경유 전제 서술 포함; 어휘 자체는 공식 목록 기반",
+      "license": "unknown (웹 가이드)",
+      "url": "https://medux.io/blogs/ai-video-camera-movement-prompts-minimax-h3.html",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Wanx Video Generation Prompt Formula Guide (Alibaba Cloud)",
+      "category": "directing-cinema",
+      "form": "guide",
+      "tasks": [
+        "prompting",
+        "camera",
+        "lighting",
+        "shot-composition"
+      ],
+      "bucket": "direct",
+      "base": "Wan",
+      "settings": "기본 Entity+Scene+Motion; 고급 +Aesthetic control(광원·조명환경·숏사이즈·앵글·렌즈·카메라무브)+Stylization; I2V는 Motion+Camera movement만; 단일숏은 'Generate single shot.'; push-in=친밀/긴장, pull-out=규모/고립 등 의도 매핑",
+      "caveats": "클라우드 Wanx 기준이라 로컬 Wan 버전별 지원 차이 확인; 멀티샷/사운드 공식은 버전(Wan 2.5+) 의존",
+      "license": "Alibaba Cloud documentation (proprietary docs)",
+      "url": "https://www.alibabacloud.com/help/en/model-studio/text-to-video-prompt",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "StudioBinder Cinematography Techniques Guide",
+      "category": "directing-cinema",
+      "form": "reference site",
+      "tasks": [
+        "shot-composition",
+        "camera",
+        "lighting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "카메라 배치·프레이밍·숏사이즈(CU/ECU/LS/ELS/MS)·포커스/심도·조명·무브·무드를 한 페이지에서; 프롬프트에 숏사이즈+앵글(POV/OTS/Dutch) 명시하는 근거로 사용",
+      "caveats": "실촬영 일반론이라 AI 모델이 실제로 따르는지는 숏당 1무브로 축소해 테스트",
+      "license": "unknown (웹 가이드)",
+      "url": "https://www.studiobinder.com/blog/cinematography-techniques-no-film-school/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "StudioBinder Camera Movement Techniques",
+      "category": "directing-cinema",
+      "form": "reference site",
+      "tasks": [
+        "camera",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "static/pan/tilt/push-in/pull-out/zoom/tracking 등 무브별 서사 기능; 숏리스트에 size/type/movement/lens 열로 기록; 정면·중앙 토킹헤드 대신 무브 목적(강조/공개/단절) 먼저 결정",
+      "caveats": "영상+전사 형태; 장비 전제 설명은 AI 프롬프트에선 무브 이름·속도·종착점으로 번역",
+      "license": "unknown (웹 가이드)",
+      "url": "https://www.studiobinder.com/videos/camera-movement-techniques/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Scenario Blender Previs Storyboard skill",
+      "category": "directing-cinema",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "previz",
+        "storyboard",
+        "camera"
+      ],
+      "bucket": "direct",
+      "base": "Blender",
+      "settings": "대본→정보 비트 목록→숏리스트→Blender 프리비즈(세트 프록시·마네킹·숏당 카메라 1대 마커 바인딩·stepped 블로킹 키·렌즈/높이/사이즈)→스틸+Video Sequencer 애니매틱·컨택트시트·플로어플랜; 생성 전 카메라/타이밍 고정용",
+      "caveats": "Blender 5.2.1 테스트, scenario-blender-expert 스킬 필요; 디렉터용 애니매틱을 비디오모델 입력으로 그대로 쓰지 말 것(블록아웃 별도 규칙)",
+      "license": "unknown (repo 확인 필요)",
+      "url": "https://sourceweft.com/skills/gh-scenario-labs-skills-scenario-blender-previs-storyboard-skills-dcc-blender-scenario-blender-previs-storyboard-11c279ef5ac3272f",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Three-Point Lighting Guide (FilmFuse)",
+      "category": "directing-cinema",
+      "form": "guide",
+      "tasks": [
+        "lighting",
+        "shot-composition",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "key 카메라축 30-45도·눈높이 위, fill 반대편 약하게, back/rim 뒤 위에서 분리; 비율 2:1 부드러움/4:1 내러티브/8:1 야간·긴장/16:1+ 느와르; 프롬프트엔 광원 동기(창/램프)+비율 느낌으로 기술",
+      "caveats": "실촬영 LED 세팅 기준; AI에선 수치보다 'soft window key, deep shadows, rim light' 같은 가시 묘사로 변환",
+      "license": "unknown (웹 가이드)",
+      "url": "https://filmfuse.com/articles/three-point-lighting",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "180-Degree Rule & Continuity (FilmFreebies Academy)",
+      "category": "directing-cinema",
+      "form": "guide",
+      "tasks": [
+        "shot-composition",
+        "storyboard",
+        "camera"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "축의 한쪽에서만 촬영해 시선 방향·화면 위치 유지; shot/reverse는 같은 높이·유사 렌즈·거리; 넘을 땐 무브로 넘거나 중립숏/와이드 재설정; 30도 규칙(앵글/사이즈 확실히 변경)으로 점프컷 방지; 이동 방향·eyeline match 유지",
+      "caveats": "AI 생성은 숏마다 공간이 재발명되므로 프롬프트에 좌/우 위치·시선 방향을 매 숏 반복 명시해야 함",
+      "license": "unknown (웹 가이드)",
+      "url": "https://academy.filmfreebies.com/photography-composition/continuity-and-axis-of-action/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Charmotion - The 12 Principles of Animation Explained",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "expression",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "H3 프롬프트에 원칙을 동작 순서로 명시: anticipation(반대방향 예비동작)→main action→follow-through/overlap, squash는 부피 유지, timing 먼저 고정. 개그 리액션은 exaggeration+짧은 hold.",
+      "caveats": "디즈니식 원칙이라 애니메 limited animation(2s/3s, hold) 감각과 다를 수 있음. 원칙 나열만 하지 말고 컷별 초 단위로 변환할 것.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "https://charmotion.app/guides/12-principles-of-animation",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "The Animator's Survival Kit (Richard Williams)",
+      "category": "directing-animation",
+      "form": "book/course",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "expression"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "timing=프레임 수, spacing=프레임 간 거리로 분리해 지시. extremes/breakdowns 먼저 정하고 inbetween 간격을 slow-in/out으로, takes/accents는 anticipation 크기로 강약 조절.",
+      "caveats": "고전 손그림 워크플로(X-sheet, peg) 비중 큼. H3에는 수치/초로 번역해서 쓸 것, 책 본문 복제 금지.",
+      "license": "상용 도서(구매 필요)",
+      "url": "https://books.google.com/books?id=w1ADDQAAQBAJ",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Disney Animation: The Illusion of Life (Thomas & Johnston)",
+      "category": "directing-animation",
+      "form": "book/course",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "storyboard",
+        "expression"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "12원칙의 원전. staging=한 컷 한 아이디어·읽히는 실루엣, appeal/exaggeration을 캐릭터 시트와 리액션 컷 체크리스트로 사용.",
+      "caveats": "1981년 디즈니 장편 중심, 일본 TV 애니메 연출(컷 분할·리미티드)과 차이. 절판/중고 가격 변동 가능.",
+      "license": "상용 도서(구매 필요)",
+      "url": "https://en.wikipedia.org/wiki/Disney_Animation:_The_Illusion_of_Life",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "E-konte: the anime storyboard (Slopcannon Director's Wiki)",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "storyboard",
+        "anime",
+        "timing",
+        "prompting",
+        "gag"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "컷번호/그림/액션/대사·음향/초·프레임 5열로 보드 작성 후 1샷=1~3행, 평균 7초 이하로 묶기. 코미디 1~3초+0.5~1초 리액션, 씬마다 color script 1줄을 프롬프트에 반복.",
+      "caveats": "생성모델용으로 재해석한 위키라 업계 표준 자체는 아님. H3 타이밍 정확도는 컷마다 검증 필요.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "https://slop.cc/wiki/e-konte",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Storyboarder (Wonder Unit)",
+      "category": "directing-animation",
+      "form": "tool",
+      "tasks": [
+        "storyboard",
+        "timing"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "스틱피겨로 빠르게 보드→animatic 재생으로 개그 타이밍 검증 후 H3 샷 리스트로 변환. Fountain 대본 열기, PDF/GIF/편집툴 export 지원.",
+      "caveats": "레이어 없는 단순 도구, 최종 작화용 아님. 개발 업데이트는 뜸한 편이라 설치 전 OS 호환 확인.",
+      "license": "무료 오픈소스(modified MIT 계열, 저장소 확인)",
+      "url": "https://github.com/wonderunit/storyboarder",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "OpenToonz",
+      "category": "directing-animation",
+      "form": "tool",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "anime",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "Xsheet로 1s/2s/3s 노출과 hold를 직접 찍어 H3 결과의 타이밍 교정/부분 리테이크, 카메라 팬·합성 프리비즈에 사용. 24fps 기준, 레벨 타입 구분.",
+      "caveats": "4080 VRAM과 무관한 CPU 도구지만 학습 곡선 큼. 공식 출처(opentoonz.github.io/GitHub) 외 다운로드 주의.",
+      "license": "Modified/New BSD(상용·비상용 무료, thirdparty 별도)",
+      "url": "https://github.com/opentoonz/opentoonz",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Toon Boom Harmony Foundation (공식 트레이닝)",
+      "category": "directing-animation",
+      "form": "book/course",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "character-sheet"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "frame-by-frame, rig/peg, squash·easing, 카메라 staging 개념을 H3 프롬프트 용어(pegged parts, easing)로 번역하는 기준. 컷아웃 개그 캐릭터 구조 참고.",
+      "caveats": "Harmony 유료 소프트웨어 전제, 코스 일정·가격 변동. H3 작업에 직접 설치할 필요는 없음.",
+      "license": "상용 코스/소프트웨어 별도",
+      "url": "https://www.toonboom.com/training_course/harmony-foundation",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Animation Reference - Sakuga Study (Sakugabooru 대안 플레이어)",
+      "category": "directing-animation",
+      "form": "reference site",
+      "tasks": [
+        "anime",
+        "timing",
+        "expression",
+        "gag"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "sakuga 컷을 프레임 단위 stepping, A-B loop, 슬로모로 분해해 smear/impact frame/리액션 hold 길이를 재고 H3 프롬프트에 초 단위로 반영.",
+      "caveats": "원본 클립 저작권은 각 작품 권리자 소유, 레퍼런스 연구용으로만. 무료 플랜 일일 제한/Pro 유료 가능.",
+      "license": "무료 플랜+Pro 유료(클립 권리 별도)",
+      "url": "https://animationreference.org/sakugabooru-alternative",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Kizen - How to make a character sheet for animation",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "character-sheet",
+        "expression",
+        "anime"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "turnaround 4각(정면/3-4/측면/후면)+표정 5~6종(감정당 3단계 강도)+lock list(실루엣·식별요소 3개). 같은 조명·배경·차분한 포즈로 생성해 H3 레퍼런스로 투입.",
+      "caveats": "시트 자체가 예쁘기보다 일관성 체크용. 각도마다 머리/의상 디테일이 바뀌면 오히려 H3가 혼동함.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "http://kizenworlds.com/blog/character-sheets/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "design-character-design-sheet (AI Agent Skill)",
+      "category": "directing-animation",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "character-sheet",
+        "expression",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "에이전트에게 orthographic turnaround 3~5뷰(원근 없음, 눈·허리·무릎 정렬선), 표정 5~8종 그리드, 비율·콜아웃 주석까지 한 장으로 만들게 지시하는 스킬 절차.",
+      "caveats": "스킬 마켓플레이스 미러 페이지라 원본 저장소/라이선스 재확인 후 설치. 개인 스케치 탐색용이 아닌 프로덕션 문서용.",
+      "license": "미확인(설치 전 원본 확인 필요)",
+      "url": "https://skills.lc/jeffreytse/grimoire-hub/jeffreytse-grimoire-hub-skills-art-illustration-skills-design-character-design-sheet-skill-md",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "image-to-video (AI Agent Skill, bg-szy/top-skills)",
+      "category": "directing-animation",
+      "form": "agent skill (SKILL.md)",
+      "tasks": [
+        "prompting",
+        "timing",
+        "anime"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "프롬프트 구조 [카메라 움직임]+[피사체 움직임]+[분위기 효과]+[무드/속도]. 과한 움직임은 왜곡을 부르므로 개그도 한 샷 한 동작으로 쪼개기.",
+      "caveats": "Wan/Seedance 등 타 모델 중심 설명이라 H3에 그대로 적용 금지, 구조만 차용. 외부 API/CLI 전제 부분은 로컬 ComfyUI와 다름.",
+      "license": "미확인(설치 전 원본 확인 필요)",
+      "url": "https://verified-skill.com/skills/bg-szy/top-skills/image-to-video",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Comedy Manga Style - Complete Guide for AI Creators (Gootaku)",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "gag",
+        "expression",
+        "anime",
+        "prompting",
+        "timing"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "deadpan beat→폭발 리액션, chibi/SD 전환 자체가 개그, 땀방울·핏줄·속도선·큰 SFX. 프롬프트 템플릿 [캐릭터]+[과장 리액션]+[효과]+[스타일 수식어]를 H3 샷 단위로 변환.",
+      "caveats": "정지 이미지 프롬프트 중심이라 영상에서는 SFX 문자 깨짐·SD 전환 시 캐릭터 동일성 붕괴 주의.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "https://gootaku.com/blog/comedy-manga-style-guide",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Exaggeration and Deformation - Where and How Much to Enlarge",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "gag",
+        "expression",
+        "anime",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "웃음=기대와 결과의 mismatch, 먼저 정하고 한 부분만 확대. 개그 씬만 2~3등신 SD로 전환하고 헤어·색·액세서리는 유지, manpu(땀방울·핏줄)로 감정 표기.",
+      "caveats": "3.5~5등신 중간 비율은 어정쩡해질 수 있음. H3에서 등신 전환은 컷 전환으로 분리하는 편이 안전.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "https://adminmrobo.github.io/drawing_lab_fun/01_exaggeration.en.html",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Timing and spacing in animation, explained (Onionskin)",
+      "category": "directing-animation",
+      "form": "guide",
+      "tasks": [
+        "timing",
+        "squash-stretch",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "24fps에서 12프레임=0.5초, ones/twos/threes 구분. spacing chart로 slow-in/out 수치화해 H3에 '처음 느리게-중간 빠르게-끝 hold'처럼 구간별 속도로 지시.",
+      "caveats": "개념 설명 중심, 애니메 특유의 hold/리미티드 연출은 e-konte·sakuga 레퍼런스와 병행할 것.",
+      "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
+      "url": "https://www.star-beast.com/guides/timing-and-spacing-explained.html",
+      "updated": "2027-01-01"
     }
   ]
 }
