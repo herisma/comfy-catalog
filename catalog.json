@@ -1511,6 +1511,24 @@
       "license": "web reference",
       "url": "https://cinekoi.com/tools/camera-movement-prompts",
       "updated": "2027-01-01"
+    },
+    {
+      "name": "Blood previs template (this repo)",
+      "category": "directing-cinema",
+      "form": "Blood program template",
+      "tasks": [
+        "previz",
+        "camera",
+        "storyboard",
+        "timing"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "main.blood shot_table()만 편집: duration/lens_mm/cam keyframes/look/subject/caption. 960x540 24fps raw RGB24 -> ffmpeg. 예제 4샷 10초(24mm 돌리인/50mm OTS/85mm 클로즈/16mm 개그)",
+      "caveats": "블록아웃 전용, 표정·연기 없음. Blood 0.0.28 기준, blood guide로 문법 확인",
+      "license": "MIT",
+      "url": "https://github.com/herisma/comfy-catalog/tree/main/previs-template",
+      "updated": "2027-01-01"
     }
   ]
 }

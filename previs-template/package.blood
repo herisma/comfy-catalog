@@ -1,0 +1,5 @@
+Package {
+    name: "previs_template"
+    version: "0.1.0"
+    entry: "previs_template.main"
+}

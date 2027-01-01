@@ -1,0 +1,504 @@
+// Blood previs template — edit ONLY the shot table below, then render.
+//
+// Build + encode:
+//   blood build -o previs && ./previs | ffmpeg -y -f rawvideo -pix_fmt rgb24 \
+//       -s 960x540 -r 24 -i - -c:v libx264 -pix_fmt yuv420p -crf 23 previs.mp4
+// Optional args: ./previs [frame_count] [start_frame]  (stills / partial renders)
+//
+// Units are meters. +X right, +Y up, +Z toward camera start side.
+// Lens is full-frame mm; horizontal FOV = 2*atan(18/mm).
+namespace previs_template
+
+pub const PI: f64 = 3.141592653589793
+pub const FPS: f64 = 24.0
+pub const W: i64 = 960
+pub const H: i64 = 540
+
+@derive(Copy)
+pub struct V3 { x: f64, y: f64, z: f64 }
+
+@derive(Copy)
+pub struct Col { r: u8, g: u8, b: u8 }
+
+pub fn v3(x: f64, y: f64, z: f64) -> V3 { V3 { x, y, z } }
+pub fn col(r: u8, g: u8, b: u8) -> Col { Col { r, g, b } }
+
+// ================= SHOT TABLE — edit this part =================
+// duration_secs : edit length of the shot
+// lens_mm       : 16 gag wide / 24 wide / 35 daily / 50 natural / 85 close
+// cam_start/end : camera position keyframes (smoothstep between)
+// look_start/end: look-at target keyframes; offset from subject = rule of thirds
+// subject       : subject feet position; subject_color: body color
+// caption       : slate text, UPPERCASE A-Z 0-9 and : / . - + ( ) only
+pub struct Shot {
+    duration_secs: f64,
+    lens_mm: f64,
+    cam_start: V3,
+    cam_end: V3,
+    look_start: V3,
+    look_end: V3,
+    subject: V3,
+    subject_color: Col,
+    caption: str,
+}
+
+pub fn shot_table() -> Vec<Shot> {
+    [
+        // 1) 24mm wide establishing, dolly-in. Subject right of center.
+        Shot {
+            duration_secs: 3.0, lens_mm: 24.0,
+            cam_start: v3(-7.0, 3.2, 13.0), cam_end: v3(-4.5, 2.6, 8.5),
+            look_start: v3(1.6, 1.2, 0.0), look_end: v3(1.2, 1.2, 0.0),
+            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            caption: "WIDE ESTABLISHING - DOLLY IN",
+        },
+        // 2) 50mm over-the-shoulder-ish static. Foreground pillar = depth.
+        Shot {
+            duration_secs: 2.5, lens_mm: 50.0,
+            cam_start: v3(2.6, 1.7, 5.2), cam_end: v3(2.6, 1.7, 5.2),
+            look_start: v3(-0.7, 1.3, 0.0), look_end: v3(-0.7, 1.3, 0.0),
+            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            caption: "OTS STATIC - DIALOGUE",
+        },
+        // 3) 85mm close dolly, background compression.
+        Shot {
+            duration_secs: 2.5, lens_mm: 85.0,
+            cam_start: v3(-2.2, 1.6, 6.5), cam_end: v3(-1.6, 1.55, 4.6),
+            look_start: v3(0.45, 1.45, 0.0), look_end: v3(0.35, 1.45, 0.0),
+            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            caption: "CLOSE - SLOW DOLLY",
+        },
+        // 4) 16mm gag wide, low angle, subject small in distorted space.
+        Shot {
+            duration_secs: 2.0, lens_mm: 16.0,
+            cam_start: v3(3.5, 0.7, 4.5), cam_end: v3(3.0, 0.9, 3.6),
+            look_start: v3(-1.4, 1.1, 0.0), look_end: v3(-1.2, 1.1, 0.0),
+            subject: v3(0.0, 0.0, 0.0), subject_color: col(220, 90, 70),
+            caption: "GAG WIDE - LOW ANGLE",
+        },
+    ]
+}
+// ================= end of shot table =================
+
+pub fn total_secs(shots: Vec<Shot>) -> f64 {
+    let total = 0.0
+    for s in shots { total += s.duration_secs }
+    total
+}
+pub fn total_frames(shots: Vec<Shot>) -> u64 {
+    std.f64.round(total_secs(shots) * FPS).to_u64()
+}
+// Shot index and local time (seconds into the shot) for absolute time t.
+pub fn locate(shots: Vec<Shot>, t: f64) -> (u64, f64) {
+    let acc = 0.0
+    for i in 0..shots.len() {
+        if t < acc + shots[i].duration_secs || i == shots.len() - 1 {
+            return (i, clampd(t - acc, 0.0, shots[i].duration_secs))
+        }
+        acc += shots[i].duration_secs
+    }
+    (0, 0.0)
+}
+pub fn lens_fov_deg(mm: f64) -> f64 {
+    2.0 * std.f64.atan(18.0 / mm) * 180.0 / PI
+}
+pub fn lens_focal_px(mm: f64) -> f64 {
+    // focal in pixels: (W/2) / tan(fov/2), and tan(fov/2) = 18/mm
+    (W.to_f64() / 2.0) * mm / 18.0
+}
+
+// ---------------- math ----------------
+pub fn vadd(a: V3, b: V3) -> V3 { v3(a.x + b.x, a.y + b.y, a.z + b.z) }
+pub fn vsub(a: V3, b: V3) -> V3 { v3(a.x - b.x, a.y - b.y, a.z - b.z) }
+pub fn vscale(a: V3, s: f64) -> V3 { v3(a.x * s, a.y * s, a.z * s) }
+pub fn vdot(a: V3, b: V3) -> f64 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn vcross(a: V3, b: V3) -> V3 {
+    v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+}
+pub fn vnorm(a: V3) -> V3 {
+    let l = std.f64.sqrt(vdot(a, a))
+    if l < 1.0e-9 { v3(0.0, 0.0, 1.0) } else { vscale(a, 1.0 / l) }
+}
+pub fn vlerp(a: V3, b: V3, u: f64) -> V3 {
+    v3(lerpd(a.x, b.x, u), lerpd(a.y, b.y, u), lerpd(a.z, b.z, u))
+}
+pub fn clampd(v: f64, lo: f64, hi: f64) -> f64 { std.f64.clamp(v, lo, hi) }
+pub fn lerpd(a: f64, b: f64, u: f64) -> f64 { a + (b - a) * u }
+pub fn smooth(u: f64) -> f64 {
+    let x = clampd(u, 0.0, 1.0)
+    x * x * (3.0 - 2.0 * x)
+}
+pub fn byte_of(v: f64) -> u8 { std.f64.floor(clampd(v, 0.0, 255.0)).to_u8() }
+pub fn col_scale(c: Col, s: f64) -> Col {
+    col(byte_of(c.r.to_f64() * s), byte_of(c.g.to_f64() * s), byte_of(c.b.to_f64() * s))
+}
+pub fn col_mix(a: Col, b: Col, u: f64) -> Col {
+    col(byte_of(lerpd(a.r.to_f64(), b.r.to_f64(), u)),
+        byte_of(lerpd(a.g.to_f64(), b.g.to_f64(), u)),
+        byte_of(lerpd(a.b.to_f64(), b.b.to_f64(), u)))
+}
+
+// ---------------- renderer ----------------
+pub struct Renderer {
+    fb: Vec<u8>,
+    zb: Vec<f64>,
+    cam_pos: V3,
+    cam_right: V3,
+    cam_up: V3,
+    cam_fwd: V3,
+    focal: f64,
+}
+pub fn set_camera(mut r: Renderer, pos: V3, look: V3, lens_mm: f64) {
+    r.cam_pos = pos
+    r.cam_fwd = vnorm(vsub(look, pos))
+    r.cam_right = vnorm(vcross(r.cam_fwd, v3(0.0, 1.0, 0.0)))
+    r.cam_up = vcross(r.cam_right, r.cam_fwd)
+    r.focal = lens_focal_px(lens_mm)
+}
+pub fn to_view(r: Renderer, p: V3) -> V3 {
+    let d = vsub(p, r.cam_pos)
+    v3(vdot(d, r.cam_right), vdot(d, r.cam_up), vdot(d, r.cam_fwd))
+}
+pub fn put_px(mut r: Renderer, x: i64, y: i64, c: Col, depth: f64) {
+    if x < 0 || y < 0 || x >= W || y >= H { return }
+    let i = (y * W + x).to_u64()
+    if depth < r.zb[i] {
+        r.zb[i] = depth
+        r.fb[i * 3] = c.r
+        r.fb[i * 3 + 1] = c.g
+        r.fb[i * 3 + 2] = c.b
+    }
+}
+pub fn set_px2d(mut r: Renderer, x: i64, y: i64, c: Col) {
+    if x < 0 || y < 0 || x >= W || y >= H { return }
+    let i = (y * W + x).to_u64()
+    r.fb[i * 3] = c.r
+    r.fb[i * 3 + 1] = c.g
+    r.fb[i * 3 + 2] = c.b
+}
+pub fn fill_tri(mut r: Renderer,
+                x0: f64, y0: f64, z0: f64,
+                x1: f64, y1: f64, z1: f64,
+                x2: f64, y2: f64, z2: f64, c: Col) {
+    let minx = std.f64.min(x0, std.f64.min(x1, x2))
+    let maxx = std.f64.max(x0, std.f64.max(x1, x2))
+    let miny = std.f64.min(y0, std.f64.min(y1, y2))
+    let maxy = std.f64.max(y0, std.f64.max(y1, y2))
+    let ix0 = clampd(std.f64.floor(minx), 0.0, (W - 1).to_f64()).to_i64()
+    let ix1 = clampd(std.f64.ceil(maxx), 0.0, (W - 1).to_f64()).to_i64()
+    let iy0 = clampd(std.f64.floor(miny), 0.0, (H - 1).to_f64()).to_i64()
+    let iy1 = clampd(std.f64.ceil(maxy), 0.0, (H - 1).to_f64()).to_i64()
+    let d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+    if std.f64.abs(d) < 1.0e-9 { return }
+    let y = iy0
+    while y <= iy1 {
+        let x = ix0
+        while x <= ix1 {
+            let xf = x.to_f64()
+            let yf = y.to_f64()
+            let w0 = ((y1 - y2) * (xf - x2) + (x2 - x1) * (yf - y2)) / d
+            let w1 = ((y2 - y0) * (xf - x2) + (x0 - x2) * (yf - y2)) / d
+            let w2 = 1.0 - w0 - w1
+            if w0 >= -0.001 && w1 >= -0.001 && w2 >= -0.001 {
+                let invz = w0 / z0 + w1 / z1 + w2 / z2
+                if invz > 0.0 { put_px(mut r, x, y, c, 1.0 / invz) }
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+pub fn tri(mut r: Renderer, a: V3, b: V3, c: V3, color: Col) {
+    let inp: Vec<V3> = [to_view(r, a), to_view(r, b), to_view(r, c)]
+    let out: Vec<V3> = []
+    for i in 0..3u64 {
+        let cur = inp[i]
+        let nxt = inp[(i + 1) % 3]
+        let cur_in = cur.z >= 0.3
+        let nxt_in = nxt.z >= 0.3
+        if cur_in { out.push(cur) }
+        if cur_in != nxt_in {
+            let u = (0.3 - cur.z) / (nxt.z - cur.z)
+            out.push(v3(lerpd(cur.x, nxt.x, u), lerpd(cur.y, nxt.y, u), 0.3))
+        }
+    }
+    if out.len() < 3 { return }
+    let sx: Vec<f64> = []
+    let sy: Vec<f64> = []
+    for i in 0..out.len() {
+        sx.push(W.to_f64() / 2.0 + r.focal * out[i].x / out[i].z)
+        sy.push(H.to_f64() / 2.0 - r.focal * out[i].y / out[i].z)
+    }
+    let i: u64 = 1
+    while i + 1 < out.len() {
+        fill_tri(mut r, sx[0], sy[0], out[0].z,
+                 sx[i], sy[i], out[i].z,
+                 sx[i + 1], sy[i + 1], out[i + 1].z, color)
+        i += 1
+    }
+}
+pub fn quad(mut r: Renderer, a: V3, b: V3, c: V3, d: V3, color: Col) {
+    tri(mut r, a, b, c, color)
+    tri(mut r, a, c, d, color)
+}
+pub fn box(mut r: Renderer, center: V3, size: V3, c: Col) {
+    let hx = size.x / 2.0
+    let hy = size.y / 2.0
+    let hz = size.z / 2.0
+    let p0 = v3(center.x - hx, center.y - hy, center.z - hz)
+    let p1 = v3(center.x + hx, center.y - hy, center.z - hz)
+    let p2 = v3(center.x + hx, center.y - hy, center.z + hz)
+    let p3 = v3(center.x - hx, center.y - hy, center.z + hz)
+    let p4 = v3(center.x - hx, center.y + hy, center.z - hz)
+    let p5 = v3(center.x + hx, center.y + hy, center.z - hz)
+    let p6 = v3(center.x + hx, center.y + hy, center.z + hz)
+    let p7 = v3(center.x - hx, center.y + hy, center.z + hz)
+    quad(mut r, p0, p1, p5, p4, col_scale(c, 0.72))
+    quad(mut r, p2, p3, p7, p6, col_scale(c, 1.0))
+    quad(mut r, p1, p2, p6, p5, col_scale(c, 0.85))
+    quad(mut r, p3, p0, p4, p7, col_scale(c, 0.62))
+    quad(mut r, p4, p5, p6, p7, col_scale(c, 1.12))
+}
+pub fn ellipsoid(mut r: Renderer, center: V3, radii: V3, c: Col, seg: u64, rings: u64) {
+    for i in 0..rings {
+        let ph0 = PI * i.to_f64() / rings.to_f64()
+        let ph1 = PI * (i + 1).to_f64() / rings.to_f64()
+        for j in 0..seg {
+            let th0 = 2.0 * PI * j.to_f64() / seg.to_f64()
+            let th1 = 2.0 * PI * (j + 1).to_f64() / seg.to_f64()
+            let p00 = v3(center.x + radii.x * std.f64.sin(ph0) * std.f64.cos(th0),
+                         center.y + radii.y * std.f64.cos(ph0),
+                         center.z + radii.z * std.f64.sin(ph0) * std.f64.sin(th0))
+            let p01 = v3(center.x + radii.x * std.f64.sin(ph0) * std.f64.cos(th1),
+                         center.y + radii.y * std.f64.cos(ph0),
+                         center.z + radii.z * std.f64.sin(ph0) * std.f64.sin(th1))
+            let p11 = v3(center.x + radii.x * std.f64.sin(ph1) * std.f64.cos(th1),
+                         center.y + radii.y * std.f64.cos(ph1),
+                         center.z + radii.z * std.f64.sin(ph1) * std.f64.sin(th1))
+            let p10 = v3(center.x + radii.x * std.f64.sin(ph1) * std.f64.cos(th0),
+                         center.y + radii.y * std.f64.cos(ph1),
+                         center.z + radii.z * std.f64.sin(ph1) * std.f64.sin(th0))
+            let s = 0.82 + 0.28 * std.f64.cos(ph0)
+            quad(mut r, p00, p01, p11, p10, col_scale(c, s))
+        }
+    }
+}
+// Simple blockout figure: legs, torso, head. feet = ground position.
+pub fn figure(mut r: Renderer, feet: V3, c: Col, scale: f64) {
+    box(mut r, vadd(feet, v3(-0.11 * scale, 0.4 * scale, 0.0)),
+        v3(0.16 * scale, 0.8 * scale, 0.2 * scale), col_scale(c, 0.55))
+    box(mut r, vadd(feet, v3(0.11 * scale, 0.4 * scale, 0.0)),
+        v3(0.16 * scale, 0.8 * scale, 0.2 * scale), col_scale(c, 0.55))
+    box(mut r, vadd(feet, v3(0.0, 1.12 * scale, 0.0)),
+        v3(0.46 * scale, 0.66 * scale, 0.26 * scale), c)
+    ellipsoid(mut r, vadd(feet, v3(0.0, 1.62 * scale, 0.0)),
+              v3(0.15 * scale, 0.18 * scale, 0.15 * scale),
+              col(232, 196, 168), 12, 8)
+}
+pub fn font_bits(ch: u8) -> str {
+    match ch {
+        65 => "01110100011000111111100011000110001",
+        66 => "11110100011000111110100011000111110",
+        67 => "01110100011000010000100001000101110",
+        68 => "11100100101000110001100011001011100",
+        69 => "11111100001000011110100001000011111",
+        70 => "11111100001000011110100001000010000",
+        71 => "01110100011000010111100011000101111",
+        72 => "10001100011000111111100011000110001",
+        73 => "01110001000010000100001000010001110",
+        74 => "00111000100001000010000101001001100",
+        75 => "10001100101010011000101001001010001",
+        76 => "10000100001000010000100001000011111",
+        77 => "10001110111010110101100011000110001",
+        78 => "10001110011010110011100011000110001",
+        79 => "01110100011000110001100011000101110",
+        80 => "11110100011000111110100001000010000",
+        81 => "01110100011000110001101011001001101",
+        82 => "11110100011000111110101001001010001",
+        83 => "01111100001000001110000010000111110",
+        84 => "11111001000010000100001000010000100",
+        85 => "10001100011000110001100011000101110",
+        86 => "10001100011000110001100010101000100",
+        87 => "10001100011000110101101011010101010",
+        88 => "10001010100010000100001000101010001",
+        89 => "10001010100010000100001000010000100",
+        90 => "111110000100010001000100001000011111",
+        48 => "01110100011001110101110011000101110",
+        49 => "00100011000010000100001000010001110",
+        50 => "01110100010000100110010001000011111",
+        51 => "11110000010000101110000010000111110",
+        52 => "00010001100101010010111110001000010",
+        53 => "11111100001111000001000011000101110",
+        54 => "01110100001000011110100011000101110",
+        55 => "11111000010001000100010000100001000",
+        56 => "01110100011000101110100011000101110",
+        57 => "01110100011000101111000010000101110",
+        58 => "00000001000010000000001000010000000",
+        47 => "00001000100001000100010000100010000",
+        46 => "00000000000000000000000000011000110",
+        45 => "00000000000000001110000000000000000",
+        43 => "00000001000010001110001000010000000",
+        40 => "00010001000100001000010000010000010",
+        41 => "01000001000001000010000100010001000",
+        _ => "00000000000000000000000000000000000",
+    }
+}
+pub fn draw_text(mut r: Renderer, x0: i64, y0: i64, s: str, c: Col, scale: i64) {
+    let x = x0
+    for idx in 0..s.len() {
+        let bits = font_bits(s.byte(idx))
+        for row in 0..7u64 {
+            for colx in 0..5u64 {
+                if bits.byte(row * 5 + colx) == 49 {
+                    let dy: i64 = 0
+                    while dy < scale {
+                        let dx: i64 = 0
+                        while dx < scale {
+                            set_px2d(mut r, x + colx.to_i64() * scale + dx,
+                                     y0 + row.to_i64() * scale + dy, c)
+                            dx += 1
+                        }
+                        dy += 1
+                    }
+                }
+            }
+        }
+        x += 6 * scale
+    }
+}
+pub fn text_width(s: str, scale: i64) -> i64 { s.len().to_i64() * 6 * scale }
+pub fn pad2(n: u64) -> str { if n < 10 { "0${n}" } else { "${n}" } }
+
+// ---------------- scene ----------------
+pub fn draw_scene(mut r: Renderer, shot: Shot) {
+    // checker ground
+    for ix in 0..20u64 {
+        for iz in 0..14u64 {
+            let x0 = -20.0 + ix.to_f64() * 2.0
+            let z0 = -16.0 + iz.to_f64() * 2.0
+            let c = if (ix + iz) % 2 == 0 { col(96, 104, 96) } else { col(84, 92, 84) }
+            quad(mut r, v3(x0, 0.0, z0), v3(x0 + 2.0, 0.0, z0),
+                 v3(x0 + 2.0, 0.0, z0 + 2.0), v3(x0, 0.0, z0 + 2.0), c)
+        }
+    }
+    // background boxes (set / buildings)
+    box(mut r, v3(-6.0, 2.5, -9.0), v3(5.0, 5.0, 3.0), col(120, 130, 150))
+    box(mut r, v3(1.5, 3.5, -11.0), v3(6.0, 7.0, 3.0), col(140, 132, 120))
+    box(mut r, v3(8.0, 2.0, -8.0), v3(4.0, 4.0, 3.0), col(110, 140, 130))
+    box(mut r, v3(-11.0, 1.5, -5.0), v3(3.0, 3.0, 3.0), col(150, 120, 110))
+    // mid-ground props
+    box(mut r, v3(-3.2, 0.45, -2.5), v3(1.8, 0.9, 0.8), col(170, 140, 90))
+    box(mut r, v3(3.6, 0.6, -3.5), v3(1.2, 1.2, 1.2), col(90, 130, 170))
+    // foreground occluder pillar for depth (camera side, right)
+    box(mut r, v3(4.6, 2.2, 3.2), v3(0.7, 4.4, 0.7), col(60, 58, 66))
+    // second figure for OTS / two-shot depth
+    figure(mut r, v3(1.9, 0.0, 2.6), col(70, 100, 190), 1.0)
+    // subject
+    figure(mut r, shot.subject, shot.subject_color, 1.0)
+}
+
+pub fn render_frame(mut r: Renderer, shots: Vec<Shot>, t: f64) {
+    for y in 0..H.to_u64() {
+        let u = y.to_f64() / H.to_f64()
+        let c = col_mix(col(120, 165, 205), col(235, 220, 195),
+                        std.f64.pow(u, 1.5))
+        for x in 0..W.to_u64() {
+            let i = y * W.to_u64() + x
+            r.fb[i * 3] = c.r
+            r.fb[i * 3 + 1] = c.g
+            r.fb[i * 3 + 2] = c.b
+            r.zb[i] = 1.0e9
+        }
+    }
+    let (idx, local) = locate(shots, t)
+    let shot = shots[idx]
+    let u = smooth(local / shot.duration_secs)
+    set_camera(mut r, vlerp(shot.cam_start, shot.cam_end, u),
+               vlerp(shot.look_start, shot.look_end, u), shot.lens_mm)
+    draw_scene(mut r, shot)
+
+    // slate bars
+    for y in 0..36u64 {
+        for x in 0..W.to_u64() { set_px2d(mut r, x.to_i64(), y.to_i64(), col(12, 14, 18)) }
+    }
+    for y in (H - 40).to_u64()..H.to_u64() {
+        for x in 0..W.to_u64() { set_px2d(mut r, x.to_i64(), y.to_i64(), col(12, 14, 18)) }
+    }
+    // rule-of-thirds guides
+    for i in 1..=2u64 {
+        let gx = (W.to_u64() * i / 3).to_i64()
+        let gy = (36 + (H - 76).to_u64() * i / 3).to_i64()
+        for y in 36..(H - 40).to_u64() {
+            let xx = gx.to_u64()
+            let k = y * W.to_u64() + xx
+            r.fb[k * 3] = byte_of(lerpd(r.fb[k * 3].to_f64(), 255.0, 0.12))
+            r.fb[k * 3 + 1] = byte_of(lerpd(r.fb[k * 3 + 1].to_f64(), 255.0, 0.12))
+            r.fb[k * 3 + 2] = byte_of(lerpd(r.fb[k * 3 + 2].to_f64(), 255.0, 0.12))
+        }
+        for x in 0..W.to_u64() {
+            let k = gy.to_u64() * W.to_u64() + x
+            r.fb[k * 3] = byte_of(lerpd(r.fb[k * 3].to_f64(), 255.0, 0.12))
+            r.fb[k * 3 + 1] = byte_of(lerpd(r.fb[k * 3 + 1].to_f64(), 255.0, 0.12))
+            r.fb[k * 3 + 2] = byte_of(lerpd(r.fb[k * 3 + 2].to_f64(), 255.0, 0.12))
+        }
+    }
+    draw_text(mut r, 16, 10, "BLOOD PREVIS", col(240, 244, 248), 2)
+    let frame = (t * FPS).to_u64()
+    let tc = "TC 00:00:${pad2(frame / 24)}:${pad2(frame % 24)}"
+    draw_text(mut r, W - 16 - text_width(tc, 2), 10, tc, col(255, 205, 120), 2)
+    let left = "SHOT ${idx + 1}/${shots.len()}  ${shot.caption}"
+    draw_text(mut r, 16, H - 30, left, col(240, 244, 248), 2)
+    let lens_i = std.f64.round(shot.lens_mm).to_u64()
+    let fov_i = std.f64.round(lens_fov_deg(shot.lens_mm)).to_u64()
+    let right = "${lens_i}MM FOV ${fov_i}DEG"
+    draw_text(mut r, W - 16 - text_width(right, 2), H - 30, right,
+              col(150, 210, 235), 2)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env }
+    fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let shots = shot_table()
+    let args = std.os.args()
+    let count: u64 = if args.len() > 0 { std.num.parse_u64(args[0])? }
+                     else { total_frames(shots) }
+    let start: u64 = if args.len() > 1 { std.num.parse_u64(args[1])? } else { 0 }
+    let r = Renderer {
+        fb: Vec.filled((W * H * 3).to_u64(), 0u8),
+        zb: Vec.filled((W * H).to_u64(), 1.0e9),
+        cam_pos: v3(0.0, 0.0, 0.0),
+        cam_right: v3(1.0, 0.0, 0.0),
+        cam_up: v3(0.0, 1.0, 0.0),
+        cam_fwd: v3(0.0, 0.0, 1.0),
+        focal: 500.0,
+    }
+    for f in 0..count {
+        render_frame(mut r, shots, (start + f).to_f64() / FPS)
+        std.sys.Stdio.write_out(r.fb)?
+    }
+}
+
+test "lens fov conversion" {
+    // 24mm -> ~74deg, 50mm -> ~40deg, 85mm -> ~24deg (full frame horizontal)
+    assert std.f64.abs(lens_fov_deg(24.0) - 73.7) < 0.5
+    assert std.f64.abs(lens_fov_deg(50.0) - 39.6) < 0.5
+    assert std.f64.abs(lens_fov_deg(85.0) - 23.9) < 0.5
+    assert lens_focal_px(18.0) == 480.0
+}
+
+test "shot timing" {
+    let shots = shot_table()
+    assert total_secs(shots) == 10.0
+    assert total_frames(shots) == 240
+    let (a, la) = locate(shots, 0.0)
+    assert a == 0 && la == 0.0
+    let (b, lb) = locate(shots, 3.0)
+    assert b == 1 && lb == 0.0
+    let (c, lc) = locate(shots, 9.9)
+    assert c == 3 && lc > 1.8
+}
+
+test "smoothstep endpoints" {
+    assert smooth(0.0) == 0.0
+    assert smooth(1.0) == 1.0
+    assert smooth(0.5) == 0.5
+}
