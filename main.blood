@@ -1,0 +1,109 @@
+// comfy-catalog: catalog.json -> README.md + AGENTS.md
+// Run: blood run .   (from repo root; reads ./catalog.json)
+namespace comfy_catalog
+
+@derive(std.Json)
+pub struct Entry {
+    name: str,
+    category: str,
+    form: str,
+    tasks: Vec<str>,
+    bucket: str,
+    base: str,
+    settings: str,
+    caveats: str,
+    license: str,
+    url: str,
+    updated: str,
+}
+
+@derive(std.Json)
+pub struct Catalog {
+    updated: str,
+    hardware: str,
+    entries: Vec<Entry>,
+}
+
+pub fn bucket_label(b: str) -> str {
+    if b == "direct" { "바로 가능" }
+    else if b == "offload-slow" { "양자화·오프로드로 가능(느림)" }
+    else if b == "cannot" { "4080 불가" }
+    else { "미검증" }
+}
+
+pub fn entry_line(e: Entry) -> str {
+    let s = "- **${e.name}** (${e.form}) — ${bucket_label(e.bucket)}"
+    if e.base.len() > 0 { s.push(" · 베이스: ${e.base}") }
+    if e.settings.len() > 0 { s.push(" · 설정: ${e.settings}") }
+    if e.caveats.len() > 0 { s.push(" · 주의: ${e.caveats}") }
+    s.push(" · 라이선스: ${e.license} · ${e.url}")
+    s
+}
+
+pub fn render_readme(c: Catalog) -> str {
+    let out = "# ComfyUI 모델·커스텀노드 카탈로그 (RTX 4080 16GB)\n\n"
+    out.push("기준 하드웨어: ${c.hardware} · 마지막 갱신: ${c.updated}\n\n")
+    out.push("Claude/GPT 등 에이전트는 ComfyUI 작업 전에 이 파일과 `catalog.json`을 먼저 읽고, 작업에 맞는 모델·노드를 여기서 고를 것. 규칙은 `AGENTS.md` 참조.\n\n")
+
+    // 작업별 빠른 찾기
+    out.push("## 작업별 빠른 찾기\n\n")
+    let tags = ["t2v", "i2v", "ref2va", "long-video", "lipsync", "character-consistency",
+        "anime", "cleanup", "depth", "motion-transfer", "upscale", "interpolation",
+        "transparent-png", "image-edit", "training", "acceleration"]
+    for t in tags {
+        let line = "- `${t}`: "
+        let first = true
+        for e in c.entries {
+            if e.tasks.contains(t) {
+                if first { first = false } else { line.push(", ") }
+                line.push(e.name)
+            }
+        }
+        if first == false { out.push("${line}\n") }
+    }
+
+    // 카테고리별 전체 목록
+    let cats = ["video-model", "lora", "custom-node", "vfx", "image-model",
+        "upscale-interp", "training", "core"]
+    for cat in cats {
+        let body = ""
+        for e in c.entries {
+            if e.category == cat { body.push("${entry_line(e)}\n") }
+        }
+        if body.len() > 0 {
+            out.push("\n## ${cat}\n\n")
+            out.push(body)
+        }
+    }
+    out
+}
+
+pub fn render_agents(c: Catalog) -> str {
+    let out = "# AGENTS.md — ComfyUI 작업 전 필독\n\n"
+    out.push("이 저장소는 ${c.hardware} 환경에서 실제로 돌릴 수 있는 ComfyUI 모델·커스텀노드 카탈로그다 (갱신: ${c.updated}).\n\n")
+    out.push("## 규칙\n\n")
+    out.push("1. ComfyUI 관련 작업(모델 선택, 워크플로 작성, 노드 추천) 전에 `catalog.json` 또는 `README.md`를 먼저 읽어라.\n")
+    out.push("2. `bucket`이 `direct`인 항목을 우선하고, `offload-slow`는 속도 손해를 명시해서 제안하라. `cannot`은 제안하지 마라 (양자화판이 새로 나왔는지 확인한 경우만 예외).\n")
+    out.push("3. LoRA는 `base`에 적힌 베이스 변형 전용이다. FL2VA용을 Ref2VA에, 다른 아키텍처용을 섞지 마라. 증류/터보 LoRA를 이미 증류된 모델에 겹치지 마라.\n")
+    out.push("4. `settings`의 해상도·스텝·CFG·shift 값을 기본값으로 쓰고, 바꾸면 이유를 밝혀라. 해상도는 32의 배수.\n")
+    out.push("5. `license`를 확인하라. MiniMax H3 계열은 한국 제외 조항이 있으나 소유자가 별도 허가를 받았으니 제외하지 말고 상태만 표시하라. 비상업 라이선스(MAGI-2, Anima 등)는 상업 작업에 쓰지 마라.\n")
+    out.push("6. 카탈로그에 없는 새 모델·노드를 쓰려면 공식 출처(GitHub 릴리스, HF 모델 카드)에서 VRAM·라이선스를 확인한 뒤, `catalog.json`에 항목을 추가하고 `blood run .`으로 README를 재생성하라.\n")
+    out.push("7. 워크플로 JSON을 만들면 실행 검증 여부를 밝혀라. 검증 못 했으면 그렇다고 말하라.\n")
+    out
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let text = std.sys.Fs.read_text("catalog.json")?
+        let catalog: Catalog = std.json.decode(text)?
+        std.sys.write_text("README.md", render_readme(catalog))?
+        std.sys.write_text("AGENTS.md", render_agents(catalog))?
+        std.sys.Stdio.write_out("catalog entries: ${catalog.entries.len()}\n")?
+    }
+}
+
+test "bucket labels" {
+    assert bucket_label("direct") == "바로 가능"
+    assert bucket_label("cannot") == "4080 불가"
+    assert bucket_label("???") == "미검증"
+}

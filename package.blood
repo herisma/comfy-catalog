@@ -1,0 +1,5 @@
+Package {
+    name: "comfy_catalog"
+    version: "0.1.0"
+    entry: "comfy_catalog.main"
+}
