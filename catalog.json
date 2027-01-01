@@ -1266,6 +1266,251 @@
       "license": "웹 가이드(열람 무료, 재배포 조건 미확인)",
       "url": "https://www.star-beast.com/guides/timing-and-spacing-explained.html",
       "updated": "2027-01-01"
+    },
+    {
+      "name": "H3 ANIME LoRA (JOKER141)",
+      "category": "directing-animation",
+      "form": "LoRA weights",
+      "tasks": [
+        "anime",
+        "squash-stretch",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "트리거 없음, Pass1 0.6-0.7 Pass2 0.3, 단독 사용 권장",
+      "caveats": "고속 액션 의사3D/플라스틱 느낌 제거, 스미어·임팩트 유지",
+      "license": "MiniMax H3 license (한국 제외, 사용자 개별 허가)",
+      "url": "https://huggingface.co/JOKER141/H3-ANIME-LORA",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "rh-h3 FASTER! ANIME Edition LoRA (RunningHub)",
+      "category": "directing-animation",
+      "form": "LoRA weights (148MiB)",
+      "tasks": [
+        "anime",
+        "timing",
+        "expression",
+        "squash-stretch",
+        "gag"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3",
+      "settings": "I2V 최적, 애니 타이밍 언어로 프롬프트(압축 포즈→짧은 전환→열린 포즈→스냅)",
+      "caveats": "실사 물리 언어로 쓰면 3D 드리프트",
+      "license": "MiniMax H3 license (한국 제외, 사용자 개별 허가)",
+      "url": "https://huggingface.co/RunningHubAI/rh-h3-faster-anime-edition-lora",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "MiniMax H3 Anime 2D Style LoRA (akhaliq)",
+      "category": "directing-animation",
+      "form": "LoRA weights (rank16)",
+      "tasks": [
+        "anime",
+        "prompting"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3 FL2VA pruned int8",
+      "settings": "트리거 2danime 맨 앞, 강도 0.8-1.0, 병합 말고 라이브 로드",
+      "caveats": "룩 전용, 얼굴 클로즈업 약함",
+      "license": "MiniMax H3 license (한국 제외, 사용자 개별 허가)",
+      "url": "https://huggingface.co/akhaliq/MiniMax-H3-Anime-2D-Style-LoRA",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "INBT Anime Cel Style H3 LoRA",
+      "category": "directing-animation",
+      "form": "LoRA weights (591MB)",
+      "tasks": [
+        "anime",
+        "prompting",
+        "character-sheet"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3 FL2VA pruned int8",
+      "settings": "트리거 inbtsint, 강도 0.8, 20스텝 res_multistep simple",
+      "caveats": "셀 룩 고정, 캐릭터 외형 매번 묘사",
+      "license": "MiniMax H3 license (한국 제외, 사용자 개별 허가)",
+      "url": "https://huggingface.co/Sapiensinteticos/INBT-Anime-Cel-Style-H3-LoRA",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Opsint Anime Opening H3 LoRA",
+      "category": "directing-animation",
+      "form": "LoRA weights (591MB) + workflow",
+      "tasks": [
+        "anime",
+        "storyboard",
+        "timing",
+        "prompting"
+      ],
+      "bucket": "offload-slow",
+      "base": "MiniMax H3 병합 모델/FL2VA pruned",
+      "settings": "트리거 opsint 강도 1.0, 스틸 1장→15초 멀티컷 오프닝, 컷 타이밍 명시",
+      "caveats": "권장 엔진 별도 병합 모델이라 4080 구성 재확인",
+      "license": "MiniMax H3 license (한국 제외, 사용자 개별 허가)",
+      "url": "https://huggingface.co/Sapiensinteticos/Opsint-Anime-Opening-H3-LoRA",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "ComfyUI_VNCCS (AHEKOT)",
+      "category": "directing-animation",
+      "form": "ComfyUI custom node pack",
+      "tasks": [
+        "character-sheet",
+        "expression",
+        "anime",
+        "character-consistency"
+      ],
+      "bucket": "direct",
+      "base": "Qwen-Image-2.1/Anima 등",
+      "settings": "Character Creator→Pose Manager→의상→표정 세트",
+      "caveats": "표정·포즈 시트를 Ref2VA 레퍼런스로",
+      "license": "check repo",
+      "url": "https://github.com/AHEKOT/ComfyUI_VNCCS",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Smear Frames guide (Animeblip)",
+      "category": "directing-animation",
+      "form": "reference article",
+      "tasks": [
+        "squash-stretch",
+        "timing",
+        "prompting",
+        "anime"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "스미어 5종 구분, 형태를 묘사하는 프롬프트 어휘",
+      "caveats": "스미어/모션블러/스피드라인 구분",
+      "license": "web article",
+      "url": "https://animeblip.com/blog/smear-frames-animation",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Squash and Stretch guide (FlipAnimation)",
+      "category": "directing-animation",
+      "form": "reference article",
+      "tasks": [
+        "squash-stretch",
+        "timing",
+        "gag"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "부피 보존 수치표, 재질별 변형량",
+      "caveats": "치비 개그 기준",
+      "license": "web article",
+      "url": "https://flipanimation.app/guides/squash-and-stretch/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "ComfyUI-scene-camera-action",
+      "category": "directing-cinema",
+      "form": "ComfyUI custom node pack (3D previz studio)",
+      "tasks": [
+        "previz",
+        "camera",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "MiniMax H3 Ref2VA reference video",
+      "settings": "3D 블록아웃→연기 녹화→라이브 카메라 컷→720p 레퍼런스 영상",
+      "caveats": "4080 실측 미확인",
+      "license": "check repo",
+      "url": "https://github.com/arturitu/ComfyUI-scene-camera-action",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "previs-guide (this repo)",
+      "category": "directing-cinema",
+      "form": "guide doc",
+      "tasks": [
+        "previz",
+        "camera",
+        "shot-composition",
+        "timing",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "렌즈값 표, 카메라웍 4요소, 샷 길이 표, 프리비즈 체크리스트",
+      "caveats": "docs/previs-guide.md",
+      "license": "MIT",
+      "url": "https://github.com/herisma/comfy-catalog/blob/main/docs/previs-guide.md",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "blender-previs skill (white-model previs)",
+      "category": "directing-cinema",
+      "form": "agent skill for Blender previs",
+      "tasks": [
+        "previz",
+        "storyboard",
+        "camera",
+        "timing"
+      ],
+      "bucket": "direct",
+      "base": "Blender (local)",
+      "settings": "샷 테이블(id, 프레임 범위, 샷 크기, 카메라 의도, 비트)→색상 프리미티브 블로킹, 선형 키프레임, 샷별 Workbench 렌더, geometry-to-role 맵",
+      "caveats": "Blender MCP 연결 전제; 표정·팔다리 연기 없음, 프레이밍/타이밍 판정용",
+      "license": "check repo",
+      "url": "https://raw.githubusercontent.com/wdfdsyhb/zcode-plugins-community/bdd22cadd4575e6a769f0b24b85ecb6bea0acd38/plugins/blender-design-plugin/skills/blender-previs/SKILL.md",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Focal Length to FOV Chart (fovcalculator.net)",
+      "category": "directing-cinema",
+      "form": "lens/FOV reference (web)",
+      "tasks": [
+        "previz",
+        "camera",
+        "shot-composition"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "초점거리별 수평/수직/대각 FOV 표(풀프레임·APS-C·MFT), FOV=2*atan(d/2f), 역방향 표 포함",
+      "caveats": "풀프레임 36mm 폭 기준; 프리비즈 렌즈값 정할 때 변환용",
+      "license": "web reference",
+      "url": "https://fovcalculator.net/guides/focal-length-fov-chart/",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Average Shot Length in Film (DFI Rentals)",
+      "category": "directing-cinema",
+      "form": "editing pace reference (web)",
+      "tasks": [
+        "timing",
+        "previz",
+        "storyboard"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "ASL/중앙값/CV 구분, 시대별·장르별 샷 길이(현대 4-6초, 액션 2-3초, Fury Road 2.66초)",
+      "caveats": "평균만 보지 말고 중앙값·변동폭 같이 볼 것",
+      "license": "web article",
+      "url": "https://www.dfirentals.com/news/average-shot-length-in-film-citizen-kane-to-today",
+      "updated": "2027-01-01"
+    },
+    {
+      "name": "Camera Movement Prompts library (CineKoi)",
+      "category": "directing-cinema",
+      "form": "camera movement prompt library (web)",
+      "tasks": [
+        "camera",
+        "prompting",
+        "previz"
+      ],
+      "bucket": "direct",
+      "base": "",
+      "settings": "18종 카메라 무브 복사 프롬프트(push-in/pull-out/pan/tilt/orbit/whip pan 등), 무브 1-2개 조합 빌더",
+      "caveats": "모델 무관 범용 문구라 H3 카메라 문장 형식에 맞춰 조정",
+      "license": "web reference",
+      "url": "https://cinekoi.com/tools/camera-movement-prompts",
+      "updated": "2027-01-01"
     }
   ]
 }
