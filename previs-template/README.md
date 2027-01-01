@@ -46,9 +46,10 @@ The set (buildings, ground, lamps, railing) stays grey. Each character
 and key prop gets ONE saturated flat color — the video model reads
 color = identity ("the red figure is the protagonist"). Example:
 subject red, second character blue, key props (sign board, crate) yellow.
-Characters are articulated blockouts: tapered upper/lower arms and legs
-with elbow/knee joints, hand/foot blocks, white face panel + nose wedge
-showing facing. Segments stay thick (~0.13-0.19m) — thin cylinders get
+Characters are rounded mannequins: tapered capsule upper/lower arms and
+legs with sphere elbow/knee/shoulder joints, sphere hands, ellipsoid feet,
+ball head with flattened white face + nose ball showing facing. The set
+(buildings, crate) stays boxy — buildings are boxes. Segments stay thick (~0.13-0.19m) — thin cylinders get
 misread as pens/weapons and cause artifacts. `chibi: 1` switches to
 big-head short-body proportions; previs proportions MUST match the final
 character or the generated silhouette drifts. The ground is plain grey,
